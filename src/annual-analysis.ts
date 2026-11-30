@@ -7,6 +7,8 @@ export type AnalysisTransaction = {
   category: string | null;
   description?: string;
   subcategory?: string | null;
+  analysis_group?: string | null;
+  expense_nature?: string | null;
 };
 
 export function analysisPeriod(row: AnalysisTransaction): string {
@@ -50,4 +52,22 @@ export function summarizeMerchants(rows: AnalysisTransaction[]) {
     if (!names.has(key)) names.set(key, name);
     return { ...row, category: names.get(key)! };
   }));
+}
+
+export function summarizeSpecialEvents(rows: AnalysisTransaction[]) {
+  const groups = new Map<string, { category: string; total: number; count: number }>();
+  for (const row of rows) {
+    if (!row.included_in_expenses || !Number.isFinite(row.amount) ||
+        !((row.transaction_type === "expense" && row.amount < 0) ||
+          (row.transaction_type === "refund" && row.amount > 0))) continue;
+    const name = row.analysis_group?.trim() ||
+      (row.expense_nature === "one_time" ? row.subcategory?.trim() || row.category?.trim() || "הוצאה חד־פעמית" : "");
+    if (!name) continue;
+    const entry = groups.get(name) || { category: name, total: 0, count: 0 };
+    entry.total -= Math.round(row.amount * 100);
+    entry.count++;
+    groups.set(name, entry);
+  }
+  return [...groups.values()].map(row => ({ ...row, total: row.total / 100 }))
+    .sort((a,b) => b.total - a.total || a.category.localeCompare(b.category, "he"));
 }
