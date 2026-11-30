@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { analysisPeriod, summarizeExpenses, summarizeMerchants, type AnalysisTransaction } from "./annual-analysis";
+import { analysisPeriod, summarizeExpenses, summarizeMerchants, summarizeSpecialEvents, type AnalysisTransaction } from "./annual-analysis";
 
 const money = (value: number) => new Intl.NumberFormat("he-IL", {
   style: "currency", currency: "ILS",
@@ -28,6 +28,7 @@ export default function AnnualAnalysis({ rows }: { rows: AnalysisTransaction[] }
   const dated = rows.map(row => ({ row, period: analysisPeriod(row) }));
   const annual = summarizeExpenses(dated.filter(item => item.period.slice(0, 4) === year).map(item => item.row));
   const merchants = summarizeMerchants(dated.filter(item => item.period.slice(0, 4) === year).map(item => item.row));
+  const events = summarizeSpecialEvents(dated.filter(item => item.period.slice(0, 4) === year).map(item => item.row));
   const monthly = monthNames.map((name, index) => {
     const period = year + String(index + 1).padStart(2, "0");
     const monthRows = dated.filter(item => item.period === period).map(item => item.row);
@@ -45,6 +46,14 @@ export default function AnnualAnalysis({ rows }: { rows: AnalysisTransaction[] }
       <article><b>{money(annual.total)}</b><span>סה״כ הוצאות ב־{year}</span></article>
       <article><b>{annual.count}</b><span>תנועות הוצאה</span></article>
       <article><b>{monthly.filter(month => month.hasData).length}</b><span>חודשים עם תנועות במאגר</span></article>
+    </section>
+    <section className="annualSection" aria-labelledby="specialEventsTitle">
+      <h3 id="specialEventsTitle">הוצאות גדולות ואירועים מיוחדים — {year}</h3>
+      <p className="sub">תצוגה נוספת של הוצאות משויכות לאירועים והוצאות חד־פעמיות, בניכוי זיכויים משויכים. אין להוסיף סכומים אלה לסיכום השנתי. אירועים שטרם שויכו במלואם עשויים להציג סכום חלקי.</p>
+      {events.length ? <div className="tablewrap annualTable"><table aria-label="הוצאות גדולות ואירועים מיוחדים">
+        <thead><tr><th>אירוע / הוצאה</th><th>תנועות</th><th>סה״כ נטו</th></tr></thead>
+        <tbody>{events.map(event => <tr key={event.category}><th scope="row">{event.category}</th><td>{event.count}</td><td dir="ltr">{money(event.total)}</td></tr>)}</tbody>
+      </table></div> : <p className="annualEmpty">אין אירועים משויכים בתקופה זו.</p>}
     </section>
     <section className="annualSection" aria-labelledby="annualMerchantsTitle">
       <h3 id="annualMerchantsTitle">טופ 10 בתי עסק — סיכום הוצאות בשנת {year}</h3>
