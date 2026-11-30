@@ -35,6 +35,7 @@ type DbTx = {
   source_type: string;
   yyyymm: number | null;
   expense_nature: string | null;
+  analysis_group?: string | null;
   transaction_identity?: string | null;
 };
 type Mapping = {
@@ -352,7 +353,7 @@ function App() {
         const { data, error } = await supabase
           .from("transactions")
           .select(
-            "id,transaction_date,description,amount,transaction_type,category,subcategory,included_in_expenses,source_type,yyyymm,expense_nature,transaction_identity",
+            "id,transaction_date,description,amount,transaction_type,category,subcategory,included_in_expenses,source_type,yyyymm,expense_nature,analysis_group,transaction_identity",
           )
           .eq("family_id", fid)
           .eq("is_active", true)
