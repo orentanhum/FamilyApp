@@ -276,7 +276,7 @@ function parseCard(raw: any[][], file: string, startOrdinal = 0) {
       reference: ri >= 0 ? String(row[ri] ?? "") : "",
       includedInExpenses: true,
       yyyymm:
-        activeBillingMonth || iso(row[di]).slice(0, 7).replace("-", ""),
+        (installment(ri >= 0 ? String(row[ri] ?? "") : "") && activeBillingMonth) || iso(row[di]).slice(0, 7).replace("-", ""),
       sourceType: "credit_card",
       nature: "variable",
       ordinal: ordinal++,
