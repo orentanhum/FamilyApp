@@ -34,5 +34,5 @@ jobs:
             echo "::error::CLOUDFLARE_ACCOUNT_ID must be the 32-character hexadecimal Cloudflare account ID, not a zone ID label, URL or email."
             exit 1
           fi
-          node --input-type=module -e 'const r=await fetch("https://api.cloudflare.com/client/v4/user/tokens/verify",{headers:{Authorization:"Bearer "+process.env.CLOUDFLARE_API_TOKEN}});const j=await r.json();if(!r.ok||!j.success||j.result?.status!=="active"){console.error("Cloudflare user API token verification failed; HTTP "+r.status);process.exit(1)}console.log("Cloudflare API token active")'
+          node --input-type=module -e 'const h={Authorization:"Bearer "+process.env.CLOUDFLARE_API_TOKEN};const id=process.env.CLOUDFLARE_ACCOUNT_ID;const r=await fetch("https://api.cloudflare.com/client/v4/accounts/"+id+"/workers/scripts",{headers:h});const j=await r.json();if(!r.ok||!j.success){console.error("Workers account access failed; HTTP "+r.status+"; Cloudflare error codes: "+(j.errors||[]).map(e=>e.code).join(","));process.exit(1)}console.log("Workers account access verified")'
           npx wrangler deploy --name familyapp-v2
