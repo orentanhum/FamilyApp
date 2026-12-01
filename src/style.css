@@ -368,3 +368,13 @@ table{font-size:13px;line-height:1.4}th,td{padding:11px 14px;border-color:var(--
 .v2Hero{background:var(--navy);color:#fff;border-radius:22px;padding:26px;margin:20px 0;box-shadow:var(--shadow)}.v2Hero p{color:#d3e7e4}.v2Hero h2{font-size:32px;margin:8px 0}.v2Hero progress{width:100%;height:12px;accent-color:#83d8bb}.v2Hero button{background:#fff;color:var(--navy);margin-top:12px}.v2Hero .v2Over{color:#ffcfaa}
 @media(max-width:750px){header{padding:12px;position:static}nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible;gap:6px}nav button{padding:8px 4px;font-size:12px;min-height:44px}main{margin:18px auto;padding:0 12px}h2{font-size:23px}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;gap:10px}.cards article{min-width:0;padding:14px}.cards b{font-size:20px}.actions input,.actions select{flex:1;min-width:0;max-width:100%}.title>div{max-width:100%}.title button{margin:4px 0}.v2Hero{padding:20px}.v2Hero h2{font-size:27px}th,td{padding:9px 10px}.annualSection{padding:12px}.authCard{padding:25px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+:root[data-theme="dark"]{color-scheme:dark;--canvas:#101e26;--surface:#192c35;--ink:#e5f1f2;--muted:#b1c5cd;--line:#36505b;--accent:#8bd8c5;--navy:#244c56;--shadow:none}
+[data-theme="dark"] header h1{color:var(--ink)}
+[data-theme="dark"] button{color:#102b30}
+[data-theme="dark"] nav button,[data-theme="dark"] .secondary{color:var(--ink)}
+[data-theme="dark"] th{background:#263e49;color:var(--ink)}
+[data-theme="dark"] tbody tr:hover{background:#263e49}
+[data-theme="dark"] .authPage{background:var(--canvas)}
+[data-theme="dark"] .authCard input{background:var(--surface);color:var(--ink)}
+[data-theme="dark"] .v2Hero button{color:#173c46}
