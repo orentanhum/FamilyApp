@@ -25,7 +25,7 @@ jobs:
         run: |
           node --input-type=commonjs -e 'const x=require("xlsx");const w=x.utils.book_new();const rows=[["חודש החיוב: 02/10/2026"],["תאריך עסקה","שם העסק","סכום חיוב"],...Array.from({length:224},(_,i)=>["01/10/2026","Test merchant "+i,10+i])];x.utils.book_append_sheet(w,x.utils.aoa_to_sheet(rows),"Test");x.writeFile(w,"/tmp/fibi-test.xls")'
       - run: npm run test:import -- /tmp/fibi-test.xls
-      - name: Clean V2 deployment (account preflight)
+      - name: Clean V2 deployment with refreshed credentials (account preflight)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
