@@ -1,6 +1,9 @@
-name: Deploy V2 preview
+name: Deploy V2 preview — clean release
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/deploy-v2-preview.yml']
 permissions:
   contents: read
 concurrency:
@@ -22,7 +25,7 @@ jobs:
         run: |
           node --input-type=commonjs -e 'const x=require("xlsx");const w=x.utils.book_new();const rows=[["חודש החיוב: 02/10/2026"],["תאריך עסקה","שם העסק","סכום חיוב"],...Array.from({length:224},(_,i)=>["01/10/2026","Test merchant "+i,10+i])];x.utils.book_append_sheet(w,x.utils.aoa_to_sheet(rows),"Test");x.writeFile(w,"/tmp/fibi-test.xls")'
       - run: npm run test:import -- /tmp/fibi-test.xls
-      - name: Deploy V2 only
+      - name: Clean V2 deployment (account preflight)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -35,4 +38,5 @@ jobs:
             exit 1
           fi
           node --input-type=module -e 'const h={Authorization:"Bearer "+process.env.CLOUDFLARE_API_TOKEN};const id=process.env.CLOUDFLARE_ACCOUNT_ID;const r=await fetch("https://api.cloudflare.com/client/v4/accounts/"+id+"/workers/scripts",{headers:h});const j=await r.json();if(!r.ok||!j.success){console.error("Workers account access failed; HTTP "+r.status+"; Cloudflare error codes: "+(j.errors||[]).map(e=>e.code).join(","));process.exit(1)}console.log("Workers account access verified")'
-          npx wrangler deploy --name familyapp-v2
+          node --input-type=module -e 'import fs from "node:fs";fs.writeFileSync("wrangler.v2.json",JSON.stringify({name:"familyapp-v2",compatibility_date:"2026-08-30",workers_dev:true,assets:{directory:"./dist",not_found_handling:"single-page-application"}},null,2))'
+          npx wrangler deploy --config wrangler.v2.json --name familyapp-v2
