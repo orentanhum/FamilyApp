@@ -45,17 +45,6 @@ type Mapping = {
   subcategory: string | null;
   included_in_expenses: boolean;
 };
-const months = [
-  ["", "הכל"],
-  ["202603", "מרץ"],
-  ["202604", "אפריל"],
-  ["202605", "מאי"],
-  ["202606", "יוני"],
-  ["202607", "יולי"],
-  ["202608", "אוגוסט"],
-  ["202609", "ספטמבר"],
-  ["202610", "אוקטובר"],
-];
 const natureLabel = (n: string | null) =>
   (
     ({
@@ -320,7 +309,9 @@ function App() {
     [preview, setPreview] = useState<Tx[]>([]),
     [fileName, setFileName] = useState(""),
     [saving, setSaving] = useState(false),
-    [movingOld, setMovingOld] = useState(false);
+    [movingOld, setMovingOld] = useState(false),
+    [dark, setDark] = useState(false);
+  useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     supabase.auth
@@ -823,6 +814,7 @@ function App() {
     duplicateCharges = currentCardCharges.filter((r) =>
       duplicateChargeIds.has(r.id),
     );
+  const months = [["", "הכל"], ...Array.from(new Set([String(currentPeriod), ...db.map(r => String(r.yyyymm ?? "")).filter(p => /^\d{4}(0[1-9]|1[0-2])$/.test(p))])).sort().reverse().map(p => [p, new Intl.DateTimeFormat("he-IL", {month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(Date.UTC(Number(p.slice(0,4)),Number(p.slice(4))-1,1)))])];
   const filters = (
     <div className="actions">
       <select value={month} onChange={(e) => setMonth(e.target.value)}>
@@ -913,6 +905,7 @@ function App() {
           <span>משפחת תנחום</span>
         </div>
         <nav>
+          <button aria-pressed={dark} onClick={() => setDark(v => !v)}>{dark ? "מצב בהיר" : "מצב כהה"}</button>
           <button aria-current={page === "home" ? "page" : undefined} onClick={() => setPage("home")}>דף הבית</button>
           <button aria-current={page === "current" ? "page" : undefined} onClick={() => setPage("current")}>החודש</button>
           <button aria-current={page === "members" ? "page" : undefined} onClick={() => setPage("members")}>בני משפחה</button>
