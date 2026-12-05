@@ -45,17 +45,6 @@ type Mapping = {
   subcategory: string | null;
   included_in_expenses: boolean;
 };
-const months = [
-  ["", "הכל"],
-  ["202603", "מרץ"],
-  ["202604", "אפריל"],
-  ["202605", "מאי"],
-  ["202606", "יוני"],
-  ["202607", "יולי"],
-  ["202608", "אוגוסט"],
-  ["202609", "ספטמבר"],
-  ["202610", "אוקטובר"],
-];
 const natureLabel = (n: string | null) =>
   (
     ({
@@ -320,7 +309,9 @@ function App() {
     [preview, setPreview] = useState<Tx[]>([]),
     [fileName, setFileName] = useState(""),
     [saving, setSaving] = useState(false),
-    [movingOld, setMovingOld] = useState(false);
+    [movingOld, setMovingOld] = useState(false),
+    [dark, setDark] = useState(false);
+  useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     supabase.auth
@@ -823,6 +814,7 @@ function App() {
     duplicateCharges = currentCardCharges.filter((r) =>
       duplicateChargeIds.has(r.id),
     );
+  const months = [["", "הכל"], ...Array.from(new Set([String(currentPeriod), ...db.map(r => String(r.yyyymm ?? "")).filter(p => /^\d{4}(0[1-9]|1[0-2])$/.test(p))])).sort().reverse().map(p => [p, new Intl.DateTimeFormat("he-IL", {month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(Date.UTC(Number(p.slice(0,4)),Number(p.slice(4))-1,1)))])];
   const filters = (
     <div className="actions">
       <select value={month} onChange={(e) => setMonth(e.target.value)}>
@@ -913,11 +905,12 @@ function App() {
           <span>משפחת תנחום</span>
         </div>
         <nav>
-          <button onClick={() => setPage("home")}>דף הבית</button>
-          <button onClick={() => setPage("current")}>החודש</button>
-          <button onClick={() => setPage("members")}>בני משפחה</button>
-          <button onClick={() => setPage("transactions")}>תנועות כספיות</button>
-          <button onClick={() => setPage("summary")}>סיכומים</button>
+          <button aria-pressed={dark} onClick={() => setDark(v => !v)}>{dark ? "מצב בהיר" : "מצב כהה"}</button>
+          <button aria-current={page === "home" ? "page" : undefined} onClick={() => setPage("home")}>דף הבית</button>
+          <button aria-current={page === "current" ? "page" : undefined} onClick={() => setPage("current")}>החודש</button>
+          <button aria-current={page === "members" ? "page" : undefined} onClick={() => setPage("members")}>בני משפחה</button>
+          <button aria-current={page === "transactions" ? "page" : undefined} onClick={() => setPage("transactions")}>תנועות כספיות</button>
+          <button aria-current={page === "summary" ? "page" : undefined} onClick={() => setPage("summary")}>סיכומים</button>
           <button aria-current={page === "annual" ? "page" : undefined} onClick={() => setPage("annual")}>ניתוח שנתי</button>
           <button className="secondary" onClick={() => supabase.auth.signOut()}>
             יציאה
@@ -928,18 +921,26 @@ function App() {
         {page === "annual" && <AnnualAnalysis rows={db} />}
         {page === "home" && (
           <>
-            <h2>שלום משפחת תנחום 👋</h2>
-            <p>ניהול המשפחה במקום אחד</p>
-            <section className="cards">
-              <article>
-                <b>7</b>
-                <span>בני משפחה</span>
-              </article>
-              <article>
-                <b>{db.length}</b>
-                <span>תנועות במאגר</span>
-              </article>
+            <h2>סקירה פיננסית</h2>
+            <p>{currentLabel} · נתונים לפי תקופת החיוב השמורה</p>
+            <section className="v2Hero">
+              <p>יתרת תקציב חודשית · יעד {money(42000)}</p>
+              <h2 dir="ltr" className={currentExpenses > 42000 ? "v2Over" : undefined}>{money(42000-currentExpenses)}</h2>
+              <progress aria-label="ניצול התקציב" max={42000} value={Math.min(42000,Math.max(0,currentExpenses))}/>
+              <p>{Math.round(currentExpenses/42000*100)}% מהתקציב נוצל</p>
+              <button onClick={() => setPage("current")}>פירוט הוצאות החודש</button>
             </section>
+            <section className="cards">
+              <article><b>{money(currentIncome)}</b><span>הכנסות החודש</span></article>
+              <article><b>{money(currentExpenses)}</b><span>הוצאות החודש</span></article>
+              <article><b>{currentUnclassified}</b><span>תנועות לסיווג</span></article>
+              <article><b>{current.length}</b><span>תנועות החודש</span></article>
+            </section>
+            <div className="actions">
+              <button onClick={() => input.current?.click()}>ייבוא תנועות</button>
+              <button className="secondary" onClick={() => setPage("annual")}>ניתוח שנתי</button>
+              <button className="secondary" onClick={() => setPage("transactions")}>כל התנועות</button>
+            </div>
           </>
         )}
         {page === "current" && (

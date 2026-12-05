@@ -1,0 +1,26 @@
+name: V2 validation
+on:
+  push:
+    branches: [family-finance-v2]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - name: Generate synthetic bank fixture
+        run: |
+          node --input-type=commonjs -e 'const x=require("xlsx");const w=x.utils.book_new();const rows=[["חודש החיוב: 02/10/2026"],["תאריך עסקה","שם העסק","סכום חיוב"],...Array.from({length:224},(_,i)=>["01/10/2026","Test merchant "+i,10+i])];x.utils.book_append_sheet(w,x.utils.aoa_to_sheet(rows),"Test");x.writeFile(w,"/tmp/fibi-test.xls")'
+      - run: npm run test:import -- /tmp/fibi-test.xls
+      - uses: actions/upload-artifact@v4
+        with:
+          name: family-finance-v2
+          path: dist

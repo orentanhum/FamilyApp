@@ -346,3 +346,35 @@ tbody tr:hover {
     max-height: 70vh;
   }
 }
+
+/* Family Finance V2 — responsive design foundation */
+:root{color-scheme:light;--canvas:#f3f6f7;--surface:#fff;--ink:#18333d;--muted:#526773;--line:#dce5e8;--accent:#176b60;--navy:#173c46;--shadow:0 5px 20px #173c4609}
+body{background:var(--canvas);color:var(--ink);font-family:system-ui,-apple-system,Arial,sans-serif;font-size:15px}
+header{position:sticky;top:0;z-index:10;background:var(--surface);border-color:var(--line);padding:16px 4%;box-shadow:var(--shadow)}
+header h1{font-size:23px;letter-spacing:-.7px;color:var(--navy)}
+header span,p,.sub,.cards span,.empty span{color:var(--muted)}
+nav{gap:8px}button{background:var(--accent);border-radius:11px;min-height:42px;padding:10px 16px;font-weight:600;transition:background .15s,box-shadow .15s}
+nav button{background:var(--canvas);color:var(--ink)}nav button[aria-current="page"]{background:var(--navy);color:#fff}
+.secondary{color:var(--accent);background:var(--surface);border-color:var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #49a99b;outline-offset:3px}
+main{max-width:1320px;margin:32px auto;padding:0 24px}h2{font-size:28px;letter-spacing:-.5px}h3{font-size:18px;margin:20px 0 10px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:20px 0}
+.cards article,.members article,.summary,.empty,.filters,.annualSection,.tablewrap{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+.cards article{display:flex;flex-direction:column-reverse;gap:9px;padding:20px;min-width:0}
+.cards b{display:block;font-size:clamp(18px,2.2vw,29px);margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.cards span{font-size:13px;white-space:normal}
+.actions{gap:10px;margin:16px 0}.actions input,.actions select,.annualTitle select{min-height:44px;border-radius:10px;border-color:var(--line);background:var(--surface);color:var(--ink);padding:10px 12px}
+table{font-size:13px;line-height:1.4}th,td{padding:11px 14px;border-color:var(--line);height:auto}th{background:#edf3f4;color:var(--muted)}tbody tr:hover{background:#f1f8f6}
+.title{flex-wrap:wrap}.annualSection{padding:20px}.authPage{background:radial-gradient(ellipse at top,#d7ebe6,var(--canvas) 65%)}.authCard,.dialog{background:var(--surface);border-color:var(--line);border-radius:22px}.authCard input{margin-top:12px}
+.v2Hero{background:var(--navy);color:#fff;border-radius:22px;padding:26px;margin:20px 0;box-shadow:var(--shadow)}.v2Hero p{color:#d3e7e4}.v2Hero h2{font-size:32px;margin:8px 0}.v2Hero progress{width:100%;height:12px;accent-color:#83d8bb}.v2Hero button{background:#fff;color:var(--navy);margin-top:12px}.v2Hero .v2Over{color:#ffcfaa}
+@media(max-width:750px){header{padding:12px;position:static}nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible;gap:6px}nav button{padding:8px 4px;font-size:12px;min-height:44px}main{margin:18px auto;padding:0 12px}h2{font-size:23px}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible;gap:10px}.cards article{min-width:0;padding:14px}.cards b{font-size:20px}.actions input,.actions select{flex:1;min-width:0;max-width:100%}.title>div{max-width:100%}.title button{margin:4px 0}.v2Hero{padding:20px}.v2Hero h2{font-size:27px}th,td{padding:9px 10px}.annualSection{padding:12px}.authCard{padding:25px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+:root[data-theme="dark"]{color-scheme:dark;--canvas:#101e26;--surface:#192c35;--ink:#e5f1f2;--muted:#b1c5cd;--line:#36505b;--accent:#8bd8c5;--navy:#244c56;--shadow:none}
+[data-theme="dark"] header h1{color:var(--ink)}
+[data-theme="dark"] button{color:#102b30}
+[data-theme="dark"] nav button,[data-theme="dark"] .secondary{color:var(--ink)}
+[data-theme="dark"] th{background:#263e49;color:var(--ink)}
+[data-theme="dark"] tbody tr:hover{background:#263e49}
+[data-theme="dark"] .authPage{background:var(--canvas)}
+[data-theme="dark"] .authCard input{background:var(--surface);color:var(--ink)}
+[data-theme="dark"] .v2Hero button{color:#173c46}
