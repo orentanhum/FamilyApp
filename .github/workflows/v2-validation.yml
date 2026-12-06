@@ -1,9 +1,9 @@
 name: V2 validation
 on:
   push:
-    branches: [family-finance-v2]
+    branches: [family-finance-v2, feature/v2-mobile-pwa]
   pull_request:
-    branches: [main]
+    branches: [main, family-finance-v2]
 permissions:
   contents: read
 jobs:
@@ -20,6 +20,8 @@ jobs:
         run: |
           node --input-type=commonjs -e 'const x=require("xlsx");const w=x.utils.book_new();const rows=[["חודש החיוב: 02/10/2026"],["תאריך עסקה","שם העסק","סכום חיוב"],...Array.from({length:224},(_,i)=>["01/10/2026","Test merchant "+i,10+i])];x.utils.book_append_sheet(w,x.utils.aoa_to_sheet(rows),"Test");x.writeFile(w,"/tmp/fibi-test.xls")'
       - run: npm run test:import -- /tmp/fibi-test.xls
+      - run: node --experimental-strip-types scripts/verify-annual-analysis.mjs
+      - run: node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync("dist/manifest.webmanifest")); if(m.display!=="standalone" || !fs.existsSync("dist/sw.js") || !fs.existsSync("dist/family-icon.svg")) process.exit(1)'
       - uses: actions/upload-artifact@v4
         with:
           name: family-finance-v2
