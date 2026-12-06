@@ -928,7 +928,7 @@ function App() {
               <h2 dir="ltr" className={currentExpenses > 42000 ? "v2Over" : undefined}>{money(42000-currentExpenses)}</h2>
               <progress aria-label="ניצול התקציב" max={42000} value={Math.min(42000,Math.max(0,currentExpenses))}/>
               <p>{Math.round(currentExpenses/42000*100)}% מהתקציב נוצל</p>
-              <button onClick={() => setPage("current")}>פירוט הוצאות החודש</button>
+              <button aria-current={page === "current" ? "page" : undefined} onClick={() => setPage("current")}>פירוט הוצאות החודש</button>
             </section>
             <section className="cards">
               <article><b>{money(currentIncome)}</b><span>הכנסות החודש</span></article>
