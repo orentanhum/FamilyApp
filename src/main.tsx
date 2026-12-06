@@ -292,6 +292,16 @@ function bankHeader(raw: any[][]) {
   return null;
 }
 function App() {
+  const [online, setOnline] = useState(navigator.onLine);
+  const [authCheck, setAuthCheck] = useState<"checking" | "ready" | "error">("checking");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const offline = () => { setOnline(false); setAuthCheck("checking"); };
+    const reconnect = () => { setAuthCheck("checking"); setOnline(true); setRetry(n => n + 1); };
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", reconnect);
+    return () => { window.removeEventListener("offline", offline); window.removeEventListener("online", reconnect); };
+  }, []);
   const [user, setUser] = useState<any>(),
     [email, setEmail] = useState("orentanhum@gmail.com"),
     [password, setPassword] = useState(""),
@@ -314,17 +324,40 @@ function App() {
   useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    supabase.auth
-      .getSession()
-      .then(({ data }) => setUser(data.session?.user || null));
-    const { data: s } = supabase.auth.onAuthStateChange((_e, x) =>
-      setUser(x?.user || null),
-    );
-    return () => s.subscription.unsubscribe();
-  }, []);
+    if (!online) return;
+    let active = true;
+    let generation = 0;
+    const verify = async () => {
+      const version = ++generation;
+      try {
+        const { data: session, error: sessionError } = await supabase.auth.getSession();
+        if (!active || version !== generation) return;
+        if (sessionError) { setUser(null); setAuthCheck("error"); return; }
+        if (!session.session) { setUser(null); setAuthCheck("ready"); return; }
+        const { data, error } = await supabase.auth.getUser();
+        if (!active || version !== generation) return;
+        setUser(error ? null : data.user);
+        setAuthCheck(error ? "error" : "ready");
+      } catch {
+        if (active && version === generation) { setUser(null); setAuthCheck("error"); }
+      }
+    };
+    const { data: s } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        generation++;
+        setUser(null); setDb([]); setPreview([]); setAuthCheck("ready");
+      } else if (event === "SIGNED_IN" || event === "USER_UPDATED") {
+        setAuthCheck("checking");
+        setTimeout(() => { if (active) void verify(); }, 0);
+      }
+    });
+    void verify();
+    return () => { active = false; s.subscription.unsubscribe(); };
+  }, [online, retry]);
   useEffect(() => {
-    if (user) load();
-  }, [user]);
+    if (online && authCheck === "ready" && user) load();
+    else { setDb([]); setPreview([]); }
+  }, [user, online, authCheck]);
   async function familyId() {
     const { data, error } = await supabase
       .from("family_members")
@@ -656,7 +689,13 @@ function App() {
       setSaving(false);
     }
   }
-  if (user === undefined) return null;
+  if (!online || authCheck !== "ready" || user === undefined) return (
+    <div dir="rtl" className="authPage"><section className="authCard" role="status">
+      <h1>FamilyApp</h1>
+      <p>{!online ? "אין חיבור לאינטרנט. נדרש חיבור פעיל." : authCheck === "error" ? "לא ניתן לאמת את ההתחברות. בדקו את החיבור ונסו שוב." : "מאמת התחברות..."}</p>
+      {online && authCheck === "error" && <><button onClick={() => { setAuthCheck("checking"); setRetry(n => n + 1); }}>נסה שוב</button><button onClick={() => supabase.auth.signOut({ scope: "local" })}>חזרה לכניסה</button></>}
+    </section></div>
+  );
   if (!user)
     return (
       <div dir="rtl" className="authPage">
