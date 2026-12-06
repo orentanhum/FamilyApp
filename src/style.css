@@ -346,3 +346,30 @@ tbody tr:hover {
     max-height: 70vh;
   }
 }
+
+/* Mobile presentation only: shared components and business logic. */
+@media (max-width: 750px) {
+  body { font-size: 15px; }
+  header { padding: max(12px, env(safe-area-inset-top)) 14px 12px; }
+  header nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 100; margin: 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: white; border-top: 1px solid #e2e8f0; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
+  nav button { padding: 6px 3px; font-size: 12px; min-height: 44px; white-space: normal; }
+  main { padding: 0 12px 150px; min-width: 0; }
+  button, input, select { min-height: 44px; }
+  input, select { font-size: 16px; max-width: 100%; min-width: 0; }
+  .cards { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); overflow: visible; gap: 8px; }
+  .cards article { min-width: 0; padding: 12px; overflow-wrap: anywhere; }
+  .cards b { display: block; font-size: 18px; margin: 0 0 5px; }
+  .cards span { white-space: normal; font-size: 13px; }
+  .title, .dialogTitle { flex-wrap: wrap; align-items: flex-start; }
+  .title > div { min-width: 0; max-width: 100%; }
+  .title button { margin-block: 3px; }
+  .actions { gap: 8px; }
+  .actions > input, .actions > select { flex: 1 1 140px; }
+  .tablewrap { max-width: 100%; max-height: 65dvh; }
+  table, th { font-size: 13px; }
+  th, td { padding: 9px 8px; height: 40px; }
+  .annualSection { padding: 10px; }
+  .dialog { max-height: 94dvh; overflow: auto; }
+  .dialog .tablewrap { flex-shrink: 0; max-height: 55dvh; }
+  .authMessage { bottom: calc(125px + env(safe-area-inset-bottom)); }
+}
