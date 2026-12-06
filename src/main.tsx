@@ -913,11 +913,11 @@ function App() {
           <span>משפחת תנחום</span>
         </div>
         <nav>
-          <button onClick={() => setPage("home")}>דף הבית</button>
-          <button onClick={() => setPage("current")}>החודש</button>
-          <button onClick={() => setPage("members")}>בני משפחה</button>
-          <button onClick={() => setPage("transactions")}>תנועות כספיות</button>
-          <button onClick={() => setPage("summary")}>סיכומים</button>
+          <button aria-current={page === "home" ? "page" : undefined} onClick={() => setPage("home")}>דף הבית</button>
+          <button aria-current={page === "current" ? "page" : undefined} onClick={() => setPage("current")}>החודש</button>
+          <button aria-current={page === "members" ? "page" : undefined} onClick={() => setPage("members")}>בני משפחה</button>
+          <button aria-current={page === "transactions" ? "page" : undefined} onClick={() => setPage("transactions")}>תנועות כספיות</button>
+          <button aria-current={page === "summary" ? "page" : undefined} onClick={() => setPage("summary")}>סיכומים</button>
           <button aria-current={page === "annual" ? "page" : undefined} onClick={() => setPage("annual")}>ניתוח שנתי</button>
           <button className="secondary" onClick={() => supabase.auth.signOut()}>
             יציאה
