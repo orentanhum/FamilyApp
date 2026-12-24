@@ -63,7 +63,7 @@ export function fixedEstimates(rows:BudgetTransaction[],alloc:Record<string,numb
   const historical=prior[k]||0;
   // Stable contractual payments use the latest observed single payment; periodic bills use a monthly reserve.
   const stable=["mortgage","rent","support","loan","carFinance"].includes(k);
-  result[k]=Math.round(stable&&latest ? -Number(latest.amount) : historical>0 ? historical : Number(alloc[k]||0));
+  result[k]=Math.round(k==="propertyTax"&&Object.prototype.hasOwnProperty.call(alloc,k)?Number(alloc[k]):stable&&latest ? -Number(latest.amount) : historical>0 ? historical : Number(alloc[k]||0));
  }
  return result;
 }
@@ -77,7 +77,12 @@ export function monthlyForecast(rows:BudgetTransaction[],alloc:Record<string,num
   const defaultTarget=["electricity","water","utilities"].includes(k) ? Math.round(historical[k]||0) : Number(alloc[k]||0);
   const target=isFixed?(k==="rent"&&month>end?0:fixed[k]||0):(Object.prototype.hasOwnProperty.call(alloc,k)&&!(k==="utilities"&&!Object.prototype.hasOwnProperty.call(alloc,"electricity"))?Number(alloc[k]||0):defaultTarget);
   const already=known[k]||0;
-  const remaining=Math.max(0,target-already);
+  let remaining=Math.max(0,target-already);
+  if(k==="propertyTax"){
+   const taxMonths=Array.from({length:12},(_,i)=>summarizeBudget(rows,year,i+1)[k]||0);
+   const annualBooked=taxMonths.reduce((s,x)=>s+x,0), unpaid=taxMonths.filter(x=>x<=0).length;
+   remaining=already>0||!unpaid?0:Math.max(0,(target*12-annualBooked)/unpaid);
+  }
   return {...item,historical:historical[k]||0,target,known:already,remaining,forecast:already+remaining};
  });
  const sum=(field:"known"|"remaining"|"forecast"|"target",group?:string)=>items.filter(x=>!group||x.group===group).reduce((a,x)=>a+x[field],0);
