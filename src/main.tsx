@@ -5,6 +5,7 @@ import "./style.css";
 import { supabase } from "./supabase";
 import { billingMonthFromText } from "./import-period";
 import AnnualAnalysis from "./AnnualAnalysis";
+import Budget2027 from "./Budget2027";
 const members = ["ליאת", "אורן", "רום", "נועם", "אלון", "אמיר", "ג׳וי"];
 type Dup = "new" | "existing" | "possible";
 type Tx = {
@@ -37,6 +38,8 @@ type DbTx = {
   expense_nature: string | null;
   analysis_group?: string | null;
   transaction_identity?: string | null;
+  duplicate_status?: string | null;
+  status?: string | null;
 };
 type Mapping = {
   source_type: string;
@@ -344,7 +347,7 @@ function App() {
         const { data, error } = await supabase
           .from("transactions")
           .select(
-            "id,transaction_date,description,amount,transaction_type,category,subcategory,included_in_expenses,source_type,yyyymm,expense_nature,analysis_group,transaction_identity",
+            "id,transaction_date,description,amount,transaction_type,category,subcategory,included_in_expenses,source_type,yyyymm,expense_nature,analysis_group,transaction_identity,duplicate_status,status",
           )
           .eq("family_id", fid)
           .eq("is_active", true)
@@ -687,7 +690,7 @@ function App() {
     ).sort((a, b) => a.localeCompare(b, "he"));
   const filtered = db.filter(
       (r) =>
-        (!month || String(r.yyyymm) === month) &&
+        (!month || String(r.yyyymm || r.transaction_date.slice(0,7).replace("-","")) === month) &&
         (!sourceFilter || r.source_type === sourceFilter) &&
         (!categoryFilter || r.category === categoryFilter) &&
         (!subcategoryFilter || r.subcategory === subcategoryFilter) &&
@@ -700,6 +703,7 @@ function App() {
       .filter(
         (r) =>
           r.amount < 0 &&
+          !["confirmed_duplicate","possible"].includes(r.duplicate_status||"") && (!r.status||r.status==="done") &&
           r.included_in_expenses &&
           r.transaction_type === "expense",
       )
@@ -713,6 +717,7 @@ function App() {
     expenseRows = filtered.filter(
       (r) =>
         r.amount < 0 &&
+        !["confirmed_duplicate","possible"].includes(r.duplicate_status||"") && (!r.status||r.status==="done") &&
         r.included_in_expenses &&
         r.transaction_type === "expense",
     ),
@@ -770,6 +775,7 @@ function App() {
       .filter(
         (r) =>
           r.amount < 0 &&
+          !["confirmed_duplicate","possible"].includes(r.duplicate_status||"") && (!r.status||r.status==="done") &&
           r.included_in_expenses &&
           r.transaction_type === "expense",
       )
@@ -814,7 +820,7 @@ function App() {
     duplicateCharges = currentCardCharges.filter((r) =>
       duplicateChargeIds.has(r.id),
     );
-  const months = [["", "הכל"], ...Array.from(new Set([String(currentPeriod), ...db.map(r => String(r.yyyymm ?? "")).filter(p => /^\d{4}(0[1-9]|1[0-2])$/.test(p))])).sort().reverse().map(p => [p, new Intl.DateTimeFormat("he-IL", {month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(Date.UTC(Number(p.slice(0,4)),Number(p.slice(4))-1,1)))])];
+  const months = [["", "הכל"], ...Array.from(new Set([String(currentPeriod), ...db.map(r => String(r.yyyymm || r.transaction_date.slice(0,7).replace("-",""))).filter(p => /^\d{4}(0[1-9]|1[0-2])$/.test(p))])).sort().reverse().map(p => [p, new Intl.DateTimeFormat("he-IL", {month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(Date.UTC(Number(p.slice(0,4)),Number(p.slice(4))-1,1)))])];
   const filters = (
     <div className="actions">
       <select value={month} onChange={(e) => setMonth(e.target.value)}>
@@ -912,6 +918,7 @@ function App() {
           <button aria-current={page === "transactions" ? "page" : undefined} onClick={() => setPage("transactions")}>תנועות כספיות</button>
           <button aria-current={page === "summary" ? "page" : undefined} onClick={() => setPage("summary")}>סיכומים</button>
           <button aria-current={page === "annual" ? "page" : undefined} onClick={() => setPage("annual")}>ניתוח שנתי</button>
+          <button aria-current={page === "budget2027" ? "page" : undefined} onClick={() => setPage("budget2027")}>תקציב 2027</button>
           <button className="secondary" onClick={() => supabase.auth.signOut()}>
             יציאה
           </button>
@@ -919,6 +926,7 @@ function App() {
       </header>
       <main>
         {page === "annual" && <AnnualAnalysis rows={db} />}
+        {page === "budget2027" && <Budget2027 rows={db} getFamilyId={familyId} userId={user.id} refresh={load} />}
         {page === "home" && (
           <>
             <h2>סקירה פיננסית</h2>
