@@ -63,7 +63,7 @@ export function fixedEstimates(rows:BudgetTransaction[],alloc:Record<string,numb
   const historical=prior[k]||0;
   // Stable contractual payments use the latest observed single payment; periodic bills use a monthly reserve.
   const stable=["mortgage","rent","support","loan","carFinance"].includes(k);
-  result[k]=Math.round(["propertyTax","school"].includes(k)&&Object.prototype.hasOwnProperty.call(alloc,k)?Number(alloc[k]):stable&&latest ? -Number(latest.amount) : historical>0 ? historical : Number(alloc[k]||0));
+  result[k]=Math.round(["propertyTax","school","rent","support","loan"].includes(k)&&Object.prototype.hasOwnProperty.call(alloc,k)?Number(alloc[k]):stable&&latest ? -Number(latest.amount) : historical>0 ? historical : Number(alloc[k]||0));
  }
  return result;
 }
@@ -73,9 +73,9 @@ export function monthlyForecast(rows:BudgetTransaction[],alloc:Record<string,num
  const items=budgetItems.filter(item=>item.key!=="travel").map(item=>{
   const k=item.key, isFixed=item.group==="fixed";
   // A target is the whole month's category ceiling, not an amount on top of existing payments.
-  const end=Number(alloc.rentEndMonth||12);
+  const end=Number(alloc.rentEndMonth||12),supportEnd=Number(alloc.supportEndMonth||12);
   const defaultTarget=["electricity","water","utilities"].includes(k) ? Math.round(historical[k]||0) : Number(alloc[k]||0);
-  const target=isFixed?(k==="rent"&&month>end?0:fixed[k]||0):(Object.prototype.hasOwnProperty.call(alloc,k)&&!(k==="utilities"&&!Object.prototype.hasOwnProperty.call(alloc,"electricity"))?Number(alloc[k]||0):defaultTarget);
+  const target=isFixed?(((k==="rent"&&month>end)||(k==="support"&&month>supportEnd))?0:fixed[k]||0):(Object.prototype.hasOwnProperty.call(alloc,k)&&!(k==="utilities"&&!Object.prototype.hasOwnProperty.call(alloc,"electricity"))?Number(alloc[k]||0):defaultTarget);
   const already=known[k]||0;
   let remaining=Math.max(0,target-already);
   if(k==="propertyTax"){
@@ -126,11 +126,29 @@ export function majorGroups(rows:BudgetTransaction[]):MajorGroup[]{
 export function majorTotal(group:MajorGroup,year:number,month=0){
  return group.rows.filter(t=>Math.floor(budgetPeriod(t)/100)===year&&(!month||budgetPeriod(t)%100===month)).reduce((n,t)=>n-Number(t.amount),0);
 }
-export function majorMonth(group:MajorGroup,alloc:Record<string,number>,month:number){
- const booked=majorTotal(group,2027,month);
+export function majorMonth(group:MajorGroup,alloc:Record<string,number>,month:number,year=2027){
+ const booked=majorTotal(group,year,month);
  const key="major:"+group.key+":"+month;
  const ref=Number(alloc["majorReference:"+group.key]||0);
- const defaultExtra=group.key==="travel"?Math.max(0,Number(alloc.travel||0)-booked):group.key==="university"?Math.max(0,majorTotal(group,2026)/12-booked):group.key==="orthodontics"&&ref>0?Math.max(0,ref-majorTotal(group,2026)-majorTotal(group,2027))/12:0;
+ const defaultExtra=group.key==="travel"?Math.max(0,Number(alloc.travel||0)-booked):group.key==="university"?Math.max(0,majorTotal(group,2026)/12-booked):group.key==="orthodontics"&&year===2027&&ref>0?Math.max(0,ref-majorTotal(group,2026)-majorTotal(group,2027))/12:0;
  const extra=Object.prototype.hasOwnProperty.call(alloc,key)?Math.max(0,Number(alloc[key]||0)):Math.round(defaultExtra);
  return {booked,extra,forecast:booked+extra};
+}
+
+export function bridgePayment(principal:number,annualPercent:number,months:number){
+ if(principal<=0||months<1)return 0;
+ const r=Math.max(0,annualPercent)/1200;
+ return r===0?principal/months:principal*r/(1-Math.pow(1+r,-months));
+}
+export function fixed2028(base:Record<string,number>,scenario:Record<string,number>,month:number){
+ const pay=Math.max(0,Number(scenario.scenarioLoanPayment||0));
+ const balance=Math.max(0,Number(scenario.scenarioLoanBalance||0)-12*pay);
+ const reduction=month>=Number(scenario.scenarioMortgageStart||1)?Math.max(0,Number(scenario.scenarioMortgageReduction||0)):0;
+ return {...base,rent:Math.max(0,Number(scenario.scenarioRent2028||0)),support:Math.max(0,Number(scenario.scenarioSupport2028||0)),mortgage:Math.max(0,(base.mortgage||0)-reduction),loan:Math.min(pay,Math.max(0,balance-(month-1)*pay))};
+}
+export function bridgeNeed(expenses:number[],monthlyIncome:number,openingCash:number){
+ if(monthlyIncome<=0)return null;
+ let cash=openingCash,minimum=cash;
+ for(const x of expenses){cash+=monthlyIncome-x;minimum=Math.min(minimum,cash);}
+ return Math.max(0,-minimum);
 }

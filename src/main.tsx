@@ -6,6 +6,7 @@ import { supabase } from "./supabase";
 import { billingMonthFromText } from "./import-period";
 import AnnualAnalysis from "./AnnualAnalysis";
 import Budget2027 from "./Budget2027";
+import Budget2028 from "./Budget2028";
 const members = ["ליאת", "אורן", "רום", "נועם", "אלון", "אמיר", "ג׳וי"];
 type Dup = "new" | "existing" | "possible";
 type Tx = {
@@ -919,6 +920,7 @@ function App() {
           <button aria-current={page === "summary" ? "page" : undefined} onClick={() => setPage("summary")}>סיכומים</button>
           <button aria-current={page === "annual" ? "page" : undefined} onClick={() => setPage("annual")}>ניתוח שנתי</button>
           <button aria-current={page === "budget2027" ? "page" : undefined} onClick={() => setPage("budget2027")}>תקציב 2027</button>
+          <button aria-current={page === "budget2028" ? "page" : undefined} onClick={() => setPage("budget2028")}>תקציב 2028</button>
           <button className="secondary" onClick={() => supabase.auth.signOut()}>
             יציאה
           </button>
@@ -927,6 +929,7 @@ function App() {
       <main>
         {page === "annual" && <AnnualAnalysis rows={db} />}
         {page === "budget2027" && <Budget2027 rows={db} getFamilyId={familyId} userId={user.id} refresh={load} />}
+        {page === "budget2028" && <Budget2028 rows={db} getFamilyId={familyId} userId={user.id} refresh={load} />}
         {page === "home" && (
           <>
             <h2>סקירה פיננסית</h2>

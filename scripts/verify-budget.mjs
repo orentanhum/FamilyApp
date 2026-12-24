@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { summarizeBudget, budgetPeriod, totalAllocation, monthlyForecast, majorGroups, majorTotal, majorMonth, fixedEstimates, budgetCategory } from "../src/budget-model.ts";
+import { fixed2028, bridgePayment, bridgeNeed, summarizeBudget, budgetPeriod, totalAllocation, monthlyForecast, majorGroups, majorTotal, majorMonth, fixedEstimates, budgetCategory } from "../src/budget-model.ts";
 const base={transaction_date:"2026-12-20",description:"test",amount:-100,transaction_type:"expense",category:"מזון",subcategory:null,included_in_expenses:true,source_type:"credit_card",yyyymm:202701,status:"done",duplicate_status:"clear"};
 const rows=[base,{...base,amount:20,transaction_type:"refund"},{...base,amount:-999,duplicate_status:"possible"},{...base,amount:-5000,source_type:"bank",category:"כרטיסי אשראי"},{...base,amount:-150,yyyymm:202702},{...base,amount:-1000,source_type:"bank",transaction_type:"transfer",included_in_expenses:false,subcategory:"החזר הלוואה ללא ריבית"},{...base,amount:-100,transaction_type:"income"}];
 assert.equal(budgetPeriod(base),202701);
@@ -34,3 +34,19 @@ const schoolBefore={...base,description:"School",category:"חינוך",subcatego
 const schoolAfter={...schoolBefore,amount:-818,yyyymm:202611};
 assert.equal(fixedEstimates([schoolBefore,schoolAfter],{school:850}).school,850);
 assert.equal(monthlyForecast([schoolBefore,schoolAfter],{school:850},1).items.find(x=>x.key==="school").target,850);
+
+const base2028={rent:2700,support:2000,mortgage:7200,loan:1000};
+const scenario={scenarioMortgageReduction:2600,scenarioMortgageStart:1,scenarioLoanBalance:15000,scenarioLoanPayment:1000};
+assert.deepEqual(fixed2028(base2028,scenario,1),{rent:0,support:0,mortgage:4600,loan:1000});
+assert.equal(fixed2028(base2028,scenario,3).loan,1000);
+assert.equal(fixed2028(base2028,scenario,4).loan,0);
+assert.equal(fixed2028(base2028,{...scenario,scenarioMortgageReduction:10000},1).mortgage,0);
+assert.equal(monthlyForecast([],{supportEndMonth:8},9,2027,{support:2000},{}).items.find(x=>x.key==="support").target,0);
+assert.equal(bridgePayment(36000,0,36),1000);
+assert.ok(bridgePayment(36000,5,36)>1000);
+assert.equal(bridgeNeed([5000,6000,2000],4000,1000),2000);
+assert.equal(bridgeNeed([5000],0,1000),null);
+assert.equal(majorMonth(teeth,{"majorReference:orthodontics":16000},1,2028).forecast,0);
+console.log("2028 transition and bridge scenario checks passed");
+
+assert.deepEqual(Object.fromEntries(Object.entries(fixedEstimates([],{rent:2700,support:2000,loan:1000})).filter(([k])=>["rent","support","loan"].includes(k))),{rent:2700,support:2000,loan:1000});
