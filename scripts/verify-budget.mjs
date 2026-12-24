@@ -25,3 +25,7 @@ assert.equal(monthlyForecast([], {rentEndMonth:8},9,2027,{rent:2700},{}).items.f
 console.log("Monthly commitments and major expense checks passed");
 const installment={...base,description:"Appliance vendor",category:"בית וציוד",subcategory:null,amount:-1500,transaction_date:"2026-07-01"};
 assert.equal(majorTotal(majorGroups([202607,202608,202609,202610].map(yyyymm=>({...installment,yyyymm})))[0],2026),6000);
+const tax={...base,category:"דיור ושירותים",subcategory:"ארנונה",amount:-3400,yyyymm:202701};
+const taxYear=Array.from({length:12},(_,i)=>monthlyForecast([tax],{propertyTax:1700},i+1,2027).items.find(x=>x.key==="propertyTax").forecast).reduce((s,x)=>s+x,0);
+assert.ok(Math.abs(taxYear-20400)<0.01);
+assert.equal(fixedEstimates([tax],{propertyTax:1700}).propertyTax,1700);
