@@ -50,3 +50,6 @@ assert.equal(majorMonth(teeth,{"majorReference:orthodontics":16000},1,2028).fore
 console.log("2028 transition and bridge scenario checks passed");
 
 assert.deepEqual(Object.fromEntries(Object.entries(fixedEstimates([],{rent:2700,support:2000,loan:1000})).filter(([k])=>["rent","support","loan"].includes(k))),{rent:2700,support:2000,loan:1000});
+
+assert.equal(majorMonth(teeth,{"majorTarget:orthodontics:1":2000},1).extra,0);
+assert.equal(majorMonth(teeth,{"majorTarget:orthodontics:2":2000},2).extra,2000);
