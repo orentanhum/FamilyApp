@@ -42,3 +42,5 @@ jobs:
           npx wrangler deploy --config wrangler.v2.json --name familyapp-v2
 
 # Release validated V2 budget and monthly summary updates.
+
+# Release monthly commitments and major event budget planning.
