@@ -102,7 +102,12 @@ export function majorGroups(rows:BudgetTransaction[]):MajorGroup[]{
   const key=merchant(t);
   candidates.set(key,[...(candidates.get(key)||[]),t]);
  }
- const majorMerchants=new Set([...candidates.entries()].filter(([,ts])=>ts.some(t=>Number(t.amount)<=-5000)&&new Set(ts.filter(t=>budgetPeriod(t)<202701).map(budgetPeriod)).size<=3).map(([key])=>key));
+ const majorMerchants=new Set([...candidates.entries()].filter(([,ts])=>{
+  const purchases=new Map<string,number>();
+  for(const t of ts)purchases.set(t.transaction_date,(purchases.get(t.transaction_date)||0)-Number(t.amount));
+  const hist=ts.filter(t=>budgetPeriod(t)<202701);
+  return [...purchases.values()].some(v=>v>=5000)||(hist.reduce((s,t)=>s-Number(t.amount),0)>=5000&&new Set(hist.map(budgetPeriod)).size<=3);
+ }).map(([key])=>key));
  const groups=new Map<string,MajorGroup>();
  for(const t of eligible){
   const pair=base(t)||(majorMerchants.has(merchant(t))?["merchant:"+merchant(t),t.description]:null);
