@@ -48,17 +48,7 @@ type Mapping = {
   subcategory: string | null;
   included_in_expenses: boolean;
 };
-const months = [
-  ["", "הכל"],
-  ["202603", "מרץ"],
-  ["202604", "אפריל"],
-  ["202605", "מאי"],
-  ["202606", "יוני"],
-  ["202607", "יולי"],
-  ["202608", "אוגוסט"],
-  ["202609", "ספטמבר"],
-  ["202610", "אוקטובר"],
-];
+const monthLabel = (period: string) => new Intl.DateTimeFormat("he-IL", {month:"long", year:"numeric",timeZone:"UTC"}).format(new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(4))-1,1)));
 const natureLabel = (n: string | null) =>
   (
     ({
@@ -686,6 +676,7 @@ function App() {
         </form>
       </div>
     );
+  const months = [["", "הכל"], ...Array.from(new Set(db.map(r=>String(r.yyyymm || r.transaction_date.slice(0,7).replace("-",""))).filter(p=>/^\d{4}(0[1-9]|1[0-2])$/.test(p)))).sort().reverse().map(p=>[p,monthLabel(p)])];
   const categories = Array.from(
       new Set(db.map((r) => r.category).filter(Boolean) as string[]),
     ).sort((a, b) => a.localeCompare(b, "he")),
@@ -699,7 +690,7 @@ function App() {
     ).sort((a, b) => a.localeCompare(b, "he"));
   const filtered = db.filter(
       (r) =>
-        (!month || String(r.yyyymm) === month) &&
+        (!month || String(r.yyyymm || r.transaction_date.slice(0,7).replace("-","")) === month) &&
         (!sourceFilter || r.source_type === sourceFilter) &&
         (!categoryFilter || r.category === categoryFilter) &&
         (!subcategoryFilter || r.subcategory === subcategoryFilter) &&
@@ -712,6 +703,7 @@ function App() {
       .filter(
         (r) =>
           r.amount < 0 &&
+          !["confirmed_duplicate","possible"].includes(r.duplicate_status||"") && (!r.status||r.status==="done") &&
           r.included_in_expenses &&
           r.transaction_type === "expense",
       )
@@ -725,6 +717,7 @@ function App() {
     expenseRows = filtered.filter(
       (r) =>
         r.amount < 0 &&
+        !["confirmed_duplicate","possible"].includes(r.duplicate_status||"") && (!r.status||r.status==="done") &&
         r.included_in_expenses &&
         r.transaction_type === "expense",
     ),
@@ -782,6 +775,7 @@ function App() {
       .filter(
         (r) =>
           r.amount < 0 &&
+          !["confirmed_duplicate","possible"].includes(r.duplicate_status||"") && (!r.status||r.status==="done") &&
           r.included_in_expenses &&
           r.transaction_type === "expense",
       )
