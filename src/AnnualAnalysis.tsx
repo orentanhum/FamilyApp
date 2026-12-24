@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { analysisPeriod, summarizeExpenses, summarizeMerchants, summarizeSpecialEvents, type AnalysisTransaction } from "./annual-analysis";
+import { analysisPeriod, summarizeExpenses, summarizeMerchants, summarizeSpecialEvents, topTransactions, type AnalysisTransaction } from "./annual-analysis";
 
 const money = (value: number) => new Intl.NumberFormat("he-IL", {
   style: "currency", currency: "ILS",
@@ -8,13 +8,13 @@ const monthNames = ["ינואר", "פברואר", "מרץ", "אפריל", "מא�
   "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"];
 
 function Ranking({ summary, label, column = "קטגוריה" }: {
-  summary: ReturnType<typeof summarizeExpenses>; label: string; column?: string;
+  summary: ReturnType<typeof summarizeExpenses> & {top: Array<{category:string;total:number;count:number;expenseCategory?:string}>}; label: string; column?: string;
 }) {
   if (!summary.count) return <p className="annualEmpty">אין הוצאות להצגה בתקופה זו.</p>;
   return <div className="tablewrap annualTable"><table aria-label={label}>
-    <thead><tr><th>דירוג</th><th>{column}</th><th>תנועות</th><th>סה״כ הוצאות</th><th>אחוז מההוצאות</th></tr></thead>
+    <thead><tr><th>דירוג</th><th>{column}</th>{column==="בית עסק / מקבל"&&<th>קטגוריה</th>}<th>תנועות</th><th>סה״כ הוצאות</th><th>אחוז מההוצאות</th></tr></thead>
     <tbody>{summary.top.map((row, index) => <tr key={row.category}>
-      <td>{index + 1}</td><th scope="row">{row.category}</th><td>{row.count}</td>
+      <td>{index + 1}</td><th scope="row">{row.category}</th>{column==="בית עסק / מקבל"&&<td>{("expenseCategory" in row ? row.expenseCategory : "") || "—"}</td>}<td>{row.count}</td>
       <td dir="ltr">{money(row.total)}</td>
       <td>{new Intl.NumberFormat("he-IL", { style: "percent", maximumFractionDigits: 1 }).format(row.total / summary.total)}</td>
     </tr>)}</tbody>
@@ -29,6 +29,7 @@ export default function AnnualAnalysis({ rows }: { rows: AnalysisTransaction[] }
   const annual = summarizeExpenses(dated.filter(item => item.period.slice(0, 4) === year).map(item => item.row));
   const merchants = summarizeMerchants(dated.filter(item => item.period.slice(0, 4) === year).map(item => item.row));
   const events = summarizeSpecialEvents(dated.filter(item => item.period.slice(0, 4) === year).map(item => item.row));
+  const largest = topTransactions(dated.filter(item => item.period.slice(0,4)===year).map(item=>item.row));
   const monthly = monthNames.map((name, index) => {
     const period = year + String(index + 1).padStart(2, "0");
     const monthRows = dated.filter(item => item.period === period).map(item => item.row);
@@ -41,7 +42,7 @@ export default function AnnualAnalysis({ rows }: { rows: AnalysisTransaction[] }
         {years.map(value => <option key={value}>{value}</option>)}
       </select></label>
     </div>
-    <p className="sub">לפי החודש המשויך לתנועה בסיכומים. כולל רק תנועות הוצאה שנכללות בחישוב; הכנסות וזיכויים אינם נכללים.</p>
+    <p className="sub">לפי החודש המשויך לתנועה בסיכומים. כולל רק תנועות הוצאה שנכללות בחישוב; הכנסות, זיכויים וכפילויות מסומנות אינם נכללים.</p>
     <section className="cards" aria-label="סיכום השנה">
       <article><b>{money(annual.total)}</b><span>סה״כ הוצאות ב־{year}</span></article>
       <article><b>{annual.count}</b><span>תנועות הוצאה</span></article>
@@ -60,6 +61,7 @@ export default function AnnualAnalysis({ rows }: { rows: AnalysisTransaction[] }
       <p className="sub">סיכום כל ההוצאות לכל בית עסק בשנה שנבחרה, מהגבוה לנמוך. האיחוד לפי שם העסק כפי שמופיע בתנועות; העברות כלליות מוצגות עם פירוט המקבל כשקיים.</p>
       <Ranking summary={merchants} column="בית עסק / מקבל" label={`טופ 10 בתי עסק בשנת ${year}`} />
     </section>
+    <section className="annualSection"><h3>טופ 10 תנועות בודדות — {year}</h3>{largest.length ? <div className="tablewrap annualTable"><table><thead><tr><th>תאריך</th><th>בית עסק</th><th>קטגוריה</th><th>תת קטגוריה</th><th>סכום</th></tr></thead><tbody>{largest.map((r,i)=><tr key={i}><td>{r.transaction_date}</td><td>{r.description}</td><td>{r.category||"לא מסווג"}</td><td>{r.subcategory||"—"}</td><td dir="ltr">{money(-r.amount)}</td></tr>)}</tbody></table></div>:<p>אין תנועות להצגה.</p>}</section>
     <section className="annualSection" aria-labelledby="annualTopTitle">
       <h3 id="annualTopTitle">טופ 10 קטגוריות — שנת {year}</h3>
       <Ranking summary={annual} label={`טופ 10 קטגוריות בשנת ${year}`} />
