@@ -48,3 +48,5 @@ assert.equal(bridgeNeed([5000,6000,2000],4000,1000),2000);
 assert.equal(bridgeNeed([5000],0,1000),null);
 assert.equal(majorMonth(teeth,{"majorReference:orthodontics":16000},1,2028).forecast,0);
 console.log("2028 transition and bridge scenario checks passed");
+
+assert.deepEqual(Object.fromEntries(Object.entries(fixedEstimates([],{rent:2700,support:2000,loan:1000})).filter(([k])=>["rent","support","loan"].includes(k))),{rent:2700,support:2000,loan:1000});
