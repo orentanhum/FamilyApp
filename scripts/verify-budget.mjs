@@ -29,3 +29,8 @@ const tax={...base,category:"דיור ושירותים",subcategory:"ארנונ�
 const taxYear=Array.from({length:12},(_,i)=>monthlyForecast([tax],{propertyTax:1700},i+1,2027).items.find(x=>x.key==="propertyTax").forecast).reduce((s,x)=>s+x,0);
 assert.ok(Math.abs(taxYear-20400)<0.01);
 assert.equal(fixedEstimates([tax],{propertyTax:1700}).propertyTax,1700);
+
+const schoolBefore={...base,description:"School",category:"חינוך",subcategory:"בית ספר",amount:-2600,yyyymm:202606};
+const schoolAfter={...schoolBefore,amount:-818,yyyymm:202611};
+assert.equal(fixedEstimates([schoolBefore,schoolAfter],{school:850}).school,850);
+assert.equal(monthlyForecast([schoolBefore,schoolAfter],{school:850},1).items.find(x=>x.key==="school").target,850);
