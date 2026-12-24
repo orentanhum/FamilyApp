@@ -5,6 +5,7 @@ import "./style.css";
 import { supabase } from "./supabase";
 import { billingMonthFromText } from "./import-period";
 import AnnualAnalysis from "./AnnualAnalysis";
+import Budget2027 from "./Budget2027";
 const members = ["ליאת", "אורן", "רום", "נועם", "אלון", "אמיר", "ג׳וי"];
 type Dup = "new" | "existing" | "possible";
 type Tx = {
@@ -37,6 +38,8 @@ type DbTx = {
   expense_nature: string | null;
   analysis_group?: string | null;
   transaction_identity?: string | null;
+  duplicate_status?: string | null;
+  status?: string | null;
 };
 type Mapping = {
   source_type: string;
@@ -353,7 +356,7 @@ function App() {
         const { data, error } = await supabase
           .from("transactions")
           .select(
-            "id,transaction_date,description,amount,transaction_type,category,subcategory,included_in_expenses,source_type,yyyymm,expense_nature,analysis_group,transaction_identity",
+            "id,transaction_date,description,amount,transaction_type,category,subcategory,included_in_expenses,source_type,yyyymm,expense_nature,analysis_group,transaction_identity,duplicate_status,status",
           )
           .eq("family_id", fid)
           .eq("is_active", true)
@@ -919,6 +922,7 @@ function App() {
           <button onClick={() => setPage("transactions")}>תנועות כספיות</button>
           <button onClick={() => setPage("summary")}>סיכומים</button>
           <button aria-current={page === "annual" ? "page" : undefined} onClick={() => setPage("annual")}>ניתוח שנתי</button>
+          <button aria-current={page === "budget2027" ? "page" : undefined} onClick={() => setPage("budget2027")}>תקציב 2027</button>
           <button className="secondary" onClick={() => supabase.auth.signOut()}>
             יציאה
           </button>
@@ -926,6 +930,7 @@ function App() {
       </header>
       <main>
         {page === "annual" && <AnnualAnalysis rows={db} />}
+        {page === "budget2027" && <Budget2027 rows={db} getFamilyId={familyId} userId={user.id} refresh={load} />}
         {page === "home" && (
           <>
             <h2>שלום משפחת תנחום 👋</h2>
