@@ -23,3 +23,5 @@ assert.equal(forecast.items.find(x=>x.key==="loan").remaining,0);
 assert.equal(forecast.forecast,forecast.committed+forecast.variableRemaining);
 assert.equal(monthlyForecast([], {rentEndMonth:8},9,2027,{rent:2700},{}).items.find(x=>x.key==="rent").target,0);
 console.log("Monthly commitments and major expense checks passed");
+const installment={...base,description:"Appliance vendor",category:"בית וציוד",subcategory:null,amount:-1500,transaction_date:"2026-07-01"};
+assert.equal(majorTotal(majorGroups([202607,202608,202609,202610].map(yyyymm=>({...installment,yyyymm})))[0],2026),6000);
