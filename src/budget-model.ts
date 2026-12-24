@@ -63,7 +63,7 @@ export function fixedEstimates(rows:BudgetTransaction[],alloc:Record<string,numb
   const historical=prior[k]||0;
   // Stable contractual payments use the latest observed single payment; periodic bills use a monthly reserve.
   const stable=["mortgage","rent","support","loan","carFinance"].includes(k);
-  result[k]=Math.round(["propertyTax","school"].includes(k)&&Object.prototype.hasOwnProperty.call(alloc,k)?Number(alloc[k]):stable&&latest ? -Number(latest.amount) : historical>0 ? historical : Number(alloc[k]||0));
+  result[k]=Math.round(["propertyTax","school","rent","support","loan"].includes(k)&&Object.prototype.hasOwnProperty.call(alloc,k)?Number(alloc[k]):stable&&latest ? -Number(latest.amount) : historical>0 ? historical : Number(alloc[k]||0));
  }
  return result;
 }
