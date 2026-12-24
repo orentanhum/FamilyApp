@@ -131,7 +131,8 @@ export function majorMonth(group:MajorGroup,alloc:Record<string,number>,month:nu
  const key="major:"+group.key+":"+month;
  const ref=Number(alloc["majorReference:"+group.key]||0);
  const defaultExtra=group.key==="travel"?Math.max(0,Number(alloc.travel||0)-booked):group.key==="university"?Math.max(0,majorTotal(group,2026)/12-booked):group.key==="orthodontics"&&year===2027&&ref>0?Math.max(0,ref-majorTotal(group,2026)-majorTotal(group,2027))/12:0;
- const extra=Object.prototype.hasOwnProperty.call(alloc,key)?Math.max(0,Number(alloc[key]||0)):Math.round(defaultExtra);
+ const targetKey="majorTarget:"+group.key+":"+month;
+ const extra=Object.prototype.hasOwnProperty.call(alloc,key)?Math.max(0,Number(alloc[key]||0)):Object.prototype.hasOwnProperty.call(alloc,targetKey)?Math.max(0,Number(alloc[targetKey]||0)-booked):Math.round(defaultExtra);
  return {booked,extra,forecast:booked+extra};
 }
 
