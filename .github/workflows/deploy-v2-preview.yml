@@ -70,3 +70,5 @@ jobs:
 # Automatically request email approval for newly signed-in untrusted devices.
 
 # Release safe pilot email renewal after correcting the production redirect.
+
+# Release secure mobile mail approval form origin handling.
