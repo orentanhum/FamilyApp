@@ -315,7 +315,10 @@ function App() {
     [fileName, setFileName] = useState(""),
     [saving, setSaving] = useState(false),
     [movingOld, setMovingOld] = useState(false),
-    [dark, setDark] = useState(false);
+    [dark, setDark] = useState(false),
+    [device, setDevice] = useState<any>(null),
+    [deviceMessage, setDeviceMessage] = useState(""),
+    [deviceBusy, setDeviceBusy] = useState(false);
   useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -327,9 +330,52 @@ function App() {
     );
     return () => s.subscription.unsubscribe();
   }, []);
+  async function deviceRequest(path: string, method = "GET", body?: any) {
+    const {data} = await supabase.auth.getSession();
+    if (!data.session) throw new Error("יש להתחבר מחדש");
+    const r = await fetch("/device/" + path, {
+      method, credentials: "same-origin",
+      headers: {Authorization: "Bearer " + data.session.access_token, "Content-Type": "application/json"},
+      ...(body ? {body: JSON.stringify(body)} : {})
+    });
+    const result = await r.json();
+    if (!r.ok) {
+      const reasons: Record<string,string> = {
+        test_required:"בדיקת המייל עדיין לא אושרה",
+        pending:"בקשת האישור כבר נשלחה",
+        busy:"יש בקשת אישור אחרת שממתינה. נסה שוב לאחר סיומה",
+        rate_limited:"הגעת למגבלת המיילים. נסה שוב בעוד שעה",
+        mail_unavailable:"שירות המייל אינו זמין כרגע. לא ניתנה הרשאה"
+      };
+      throw new Error(reasons[result.reason] || result.error || "לא ניתן לבצע את הפעולה");
+    }
+    return result;
+  }
+  async function checkDevice() {
+    try { setDevice(await deviceRequest("status")); }
+    catch (e:any) { setDeviceMessage(e.message); }
+  }
+  async function enrollDevice() {
+    setDeviceBusy(true); setDeviceMessage("");
+    try { await deviceRequest("start","POST"); setDeviceMessage("בקשת אישור נשלחה למייל של אורן."); await checkDevice(); }
+    catch(e:any){setDeviceMessage(e.message);}
+    finally{setDeviceBusy(false);}
+  }
+  async function revokeDevice(id:string) {
+    if(!window.confirm("להסיר את הרשאת המכשיר?")) return;
+    try { await deviceRequest("revoke","POST",{id}); await checkDevice(); }
+    catch(e:any){setDeviceMessage(e.message);}
+  }
   useEffect(() => {
-    if (user) load();
-  }, [user]);
+    if(!user){setDevice(null);return;}
+    checkDevice();
+    const timer=window.setInterval(checkDevice,8000);
+    return ()=>window.clearInterval(timer);
+  }, [user?.id]);
+  useEffect(() => {
+    if (user && device && (!device.enforcing || device.trusted)) load();
+    if(device?.enforcing && !device.trusted) setDb([]);
+  }, [user?.id,device?.trusted,device?.enforcing]);
   async function familyId() {
     const { data, error } = await supabase
       .from("family_members")
@@ -679,6 +725,16 @@ function App() {
         </form>
       </div>
     );
+  if (!device || (device.enforcing && !device.trusted)) return (
+    <div dir="rtl" className="authPage"><div className="authCard">
+      <h1>FamilyApp</h1><h2>אישור המכשיר</h2>
+      <p>{device?.pending ? "בקשת האישור ממתינה למייל של אורן. אין גישה לנתונים עד לאישור." : device ? "יש לאשר את המכשיר במייל לפני שניתן לצפות במידע המשפחתי." : "בודק את הרשאת המכשיר..."}</p>
+      {device && !device.pending && <button disabled={deviceBusy || !device.testPassed} onClick={enrollDevice}>שלח בקשת אישור</button>}
+      <button className="secondary" onClick={checkDevice}>בדוק שוב</button>
+      <button className="secondary" onClick={() => supabase.auth.signOut()}>יציאה</button>
+      {deviceMessage && <p>{deviceMessage}</p>}
+    </div></div>
+  );
   const categories = Array.from(
       new Set(db.map((r) => r.category).filter(Boolean) as string[]),
     ).sort((a, b) => a.localeCompare(b, "he")),
@@ -923,12 +979,23 @@ function App() {
           <button aria-current={page === "budget2027" ? "page" : undefined} onClick={() => setPage("budget2027")}>תקציב 2027</button>
           <button aria-current={page === "budget2028" ? "page" : undefined} onClick={() => setPage("budget2028")}>תקציב 2028</button>
           <button aria-current={page === "moneyfinder" ? "page" : undefined} onClick={() => setPage("moneyfinder")}>חיסכון · Money Finder</button>
+          <button aria-current={page === "security" ? "page" : undefined} onClick={() => setPage("security")}>אבטחת מכשירים</button>
           <button className="secondary" onClick={() => supabase.auth.signOut()}>
             יציאה
           </button>
         </nav>
       </header>
       <main>
+        {page === "security" && <section className="v2Hero" dir="rtl">
+          <h2>אבטחת מכשירים</h2>
+          <p>{device.enforcing ? "הגנה פעילה: רק מכשירים מאושרים מורשים לגשת לנתונים." : "מצב בדיקה — ההגנה תופעל לאחר אישור המכשיר הראשון."}</p>
+          <p>{device.trusted ? "המכשיר הנוכחי מאושר." : device.pending ? "ממתין לאישור במייל של אורן." : "המכשיר הנוכחי עדיין לא אושר."}</p>
+          {!device.trusted && !device.pending && <button disabled={deviceBusy || !device.testPassed} onClick={enrollDevice}>שלח בקשת אישור למכשיר זה</button>}
+          {!device.testPassed && <p>ממתין לאישור מייל הבדיקה כדי למנוע נעילה.</p>}
+          {deviceMessage && <p>{deviceMessage}</p>}
+          {device.devices?.length > 0 && <><h3>מכשירים מאושרים</h3>{device.devices.map((d:any)=><p key={d.id}>{d.label} · {new Date(d.approvedAt).toLocaleDateString("he-IL")} {d.current ? "(מכשיר זה)" : <button className="secondary" onClick={()=>revokeDevice(d.id)}>בטל הרשאה</button>}</p>)}</>}
+          <button className="secondary" onClick={checkDevice}>רענן סטטוס</button>
+        </section>}
         {page === "moneyfinder" && <MoneyFinder rows={db} getFamilyId={familyId} userId={user.id} refresh={load} />}
         {page === "annual" && <AnnualAnalysis rows={db} />}
         {page === "budget2027" && <Budget2027 rows={db} getFamilyId={familyId} userId={user.id} refresh={load} />}

@@ -1,3 +1,4 @@
+import {deviceAction, handleDevice, allowedDevice} from "./device-approval.js";
 const UPSTREAM = "https://ldecymfuiyrsovorqhtj.supabase.co";
 const TABLES = new Set(["transactions","transaction_mappings","family_members","family_budgets","savings_opportunities","profiles","families","expenses"]);
 const ALLOWED_HEADERS = ["authorization","apikey","content-type","accept","prefer","range","range-unit","accept-profile","content-profile","x-client-info","x-supabase-api-version"];
@@ -25,6 +26,7 @@ export function allowedRoute(path,method,grant) {
 export class LoginGuard {
   constructor(state) {this.storage=state.storage;}
   async fetch(req) {
+    if(new URL(req.url).pathname==="/device-action")return deviceAction(this.storage,req);
     const {ip,action,session}=await req.json();
     const now=Date.now(),day=dayKey(now),minute=Math.floor(now/60000);
     const allowed=await this.storage.transaction(async tx=>{
@@ -85,6 +87,10 @@ export default {
   async fetch(request,env) {
     if(request.cf?.country!=="IL") return reply("Access restricted to Israel");
     const url=new URL(request.url);
+    if(url.pathname==="/device-approve"||url.pathname.startsWith("/device/")){
+      try{return await handleDevice(request,env,()=>guard(env,"check",null,sessionId(request.headers.get("authorization"))));}
+      catch{return reply("Device approval unavailable",503);}
+    }
     if(!url.pathname.startsWith("/auth/")&&!url.pathname.startsWith("/rest/")){
       if(!["GET","HEAD"].includes(request.method))return reply("Method not allowed",405);
       return secure(await env.ASSETS.fetch(request));
@@ -100,6 +106,7 @@ export default {
     try {
       const session=sessionId(request.headers.get("authorization"));
       if(!login&&!refresh&&!await guard(env,"check",null,session))return reply("Please sign in again",401);
+      if(url.pathname.startsWith("/rest/")&&!await allowedDevice(request,env))return reply("Device approval required",403);
       if(login){
         if(!ip)return reply("Client address unavailable");
         if(Number(request.headers.get("content-length"))>16384)return reply("Request too large",413);
