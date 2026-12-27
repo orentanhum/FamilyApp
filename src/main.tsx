@@ -321,6 +321,7 @@ function App() {
     [deviceBusy, setDeviceBusy] = useState(false);
   useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
   const input = useRef<HTMLInputElement>(null);
+  const autoDeviceRequest = useRef(false);
   useEffect(() => {
     supabase.auth
       .getSession()
@@ -367,11 +368,18 @@ function App() {
     catch(e:any){setDeviceMessage(e.message);}
   }
   useEffect(() => {
+    autoDeviceRequest.current=false;
     if(!user){setDevice(null);return;}
     checkDevice();
     const timer=window.setInterval(checkDevice,8000);
     return ()=>window.clearInterval(timer);
   }, [user?.id]);
+  useEffect(() => {
+    if (user && device?.enforcing && device.testPassed && !device.trusted && !device.pending && !device.otherPending && !autoDeviceRequest.current) {
+      autoDeviceRequest.current=true;
+      enrollDevice();
+    }
+  }, [user?.id,device?.enforcing,device?.trusted,device?.pending,device?.otherPending,device?.testPassed]);
   useEffect(() => {
     if (user && device && (!device.enforcing || device.trusted)) load();
     if(device?.enforcing && !device.trusted) setDb([]);
