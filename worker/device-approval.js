@@ -35,7 +35,8 @@ export async function deviceAction(storage, req){
       if(x.test&&state.testPassed)return {ok:false,reason:"test_already_passed"};
       if(!x.test&&!state.testPassed)return {ok:false,reason:"test_required"};
       if(trusted)return {ok:true,already:true};
-      if(state.pending)return {ok:false,reason:state.pending.device===x.device?"pending":"busy"};
+      const renewPilot=!!(x.test && state.pending?.test && state.pending.device===x.device && state.pending.stage==="sent" && state.pending.expires-TTL<now-60000);
+      if(state.pending&&!renewPilot)return {ok:false,reason:state.pending.device===x.device?"pending":"busy"};
       state.lastMail=state.lastMail.filter(t=>t>now-3600000);
       if(state.lastMail.length>=2)return {ok:false,reason:"rate_limited"};
       state.lastMail.push(now);

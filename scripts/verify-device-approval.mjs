@@ -24,3 +24,16 @@ assert.equal((await call("revoke",{device:other,target:device})).ok,false);
 assert.equal((await call("revoke",{device,target:device})).ok,false);
 assert.equal((await call("finish",{id,approve:true})).ok,false);
 console.log("Device tests passed: staged mode, one-time approval, test isolation, enforcement, replay and unauthorized revocation");
+
+map.clear();
+assert.equal((await call("start",{id,verifier,device,label:"pilot",test:true})).ok,true);
+assert.equal((await call("sent",{id})).ok,true);
+const newId="e".repeat(64);
+assert.equal((await call("start",{id:newId,verifier,device,label:"pilot",test:true})).reason,"pending");
+map.get("device_approval_v1").pending.expires-=120000;
+assert.equal((await call("start",{id:newId,verifier,device:other,label:"pilot",test:true})).reason,"busy");
+assert.equal((await call("start",{id:newId,verifier,device,label:"pilot",test:true})).ok,true);
+assert.equal((await call("finish",{id,approve:true})).ok,false);
+assert.equal((await call("sent",{id:newId})).ok,true);
+assert.equal((await call("finish",{id:newId,approve:true})).ok,true);
+console.log("Pilot renewal tests passed");
