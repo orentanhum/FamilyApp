@@ -68,3 +68,5 @@ jobs:
 # Release validated dark-mode compatibility refinement.
 
 # Automatically request email approval for newly signed-in untrusted devices.
+
+# Release safe pilot email renewal after correcting the production redirect.
