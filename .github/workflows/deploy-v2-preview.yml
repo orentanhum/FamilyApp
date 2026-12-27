@@ -72,3 +72,5 @@ jobs:
 # Release safe pilot email renewal after correcting the production redirect.
 
 # Release secure mobile mail approval form origin handling.
+
+# Release one-time, owner-authorized Gmail fallback for first-device enrollment.
