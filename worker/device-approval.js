@@ -13,7 +13,8 @@ const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+
 const challenge=async verifier=>b64(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
 const goodHash=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const clean=s=>String(s||"").slice(0,80).replace(/[<>&"'\x00-\x1f]/g,"");
-function label(r){const u=r.headers.get("user-agent")||"";const os=/iPhone|iPad/.test(u)?"iPhone / iPad":/Android/.test(u)?"Android":/Windows/.test(u)?"Windows":/Macintosh/.test(u)?"Mac":/Linux/.test(u)?"Linux":"מכשיר אחר";const browser=/Edg\//.test(u)?"Edge":/Firefox\//.test(u)?"Firefox":/CriOS|Chrome\//.test(u)?"Chrome":/Safari\//.test(u)?"Safari":"דפדפן";return os+" · "+browser}
+function label(r){const u=r.headers.get("user-agent")||"";const os=/iPhone/.test(u)?"iPhone":/iPad/.test(u)?"iPad":/Android/.test(u)?"Android":/Windows/.test(u)?"Windows":/Macintosh/.test(u)?"Mac":/Linux/.test(u)?"Linux":"מכשיר אחר";const browser=/Edg\//.test(u)?"Edge":/Firefox\//.test(u)?"Firefox":/CriOS|Chrome\//.test(u)?"Chrome":/Safari\//.test(u)?"Safari":"דפדפן";return os+" · "+browser}
+function details(r){const ip=r.headers.get("CF-Connecting-IP")||"";return {label:label(r),location:clean([r.cf?.city,r.cf?.region,r.cf?.country].filter(Boolean).join(", ")),network:clean(ip.includes(":")?ip.split(":").slice(0,3).join(":")+":…":ip.replace(/\.[0-9]+$/,".xxx"))};}
 const cookie=r=>{const x=(r.headers.get("cookie")||"").split(";").map(v=>v.trim()).find(v=>v.startsWith(COOKIE+"="));const token=x?.slice(COOKIE.length+1);return goodHash(token)?token:null;};
 function json(data,status=200,newCookie){const h=new Headers({"Content-Type":"application/json","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer"});if(newCookie)h.set("Set-Cookie",COOKIE+"="+newCookie+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=31536000");return new Response(JSON.stringify(data),{status,headers:h});}
 export async function deviceAction(storage, req){
@@ -26,6 +27,27 @@ export async function deviceAction(storage, req){
     if(x.action==="gate")return {allowed:!state.enabled||trusted};
     if(x.action==="status")return {trusted:!!trusted,enforcing:state.enabled,testPassed:state.testPassed,pending:!!state.pending&&state.pending.device===x.device,otherPending:!!state.pending&&state.pending.device!==x.device,devices:trusted?Object.entries(state.trusted).map(([id,v])=>({id,label:v.label,approvedAt:v.approvedAt,current:id===x.device})):[]};
     if(x.action==="test-status")return {testPassed:state.testPassed,pending:state.pending?.test===true,enforcing:state.enabled};
+    if(x.action==="manual-status"){
+      const p=state.pending;
+      return {ok:!!(state.testPassed&&!state.enabled&&p?.stage==="manual_waiting"),pending:!!p,stage:p?.stage||null,details:p?.stage==="manual_waiting"?p.details:null,requestedAt:p?.expires-TTL||null};
+    }
+    if(x.action==="manual-issue"){
+      const p=state.pending;
+      if(!state.testPassed||state.enabled||p?.stage!=="manual_waiting"||!goodHash(x.tokenHash))return {ok:false};
+      p.manualHash=x.tokenHash;p.stage="manual_sent";p.expires=now+TTL;
+      await save();return {ok:true,id:p.id,details:p.details,expires:p.expires};
+    }
+    if(x.action==="manual-info"){
+      const p=state.pending;
+      if(!state.testPassed||state.enabled||p?.stage!=="manual_sent"||!goodHash(x.tokenHash)||p.manualHash!==x.tokenHash)return {ok:false};
+      return {ok:true,id:p.id,details:p.details,expires:p.expires};
+    }
+    if(x.action==="manual-finish"){
+      const p=state.pending;
+      if(!state.testPassed||state.enabled||p?.stage!=="manual_sent"||p.id!==x.id||!goodHash(x.tokenHash)||p.manualHash!==x.tokenHash)return {ok:false};
+      if(x.approve){state.trusted[p.device]={label:p.label,approvedAt:now};state.enabled=true;}
+      state.pending=null;await save();return {ok:true,approved:!!x.approve};
+    }
     if(x.action==="info"){
       if(!state.pending||state.pending.stage!=="sent")return {ok:false};
       return {ok:true,id:state.pending.id,label:state.pending.label,test:state.pending.test,expires:state.pending.expires};
@@ -38,9 +60,17 @@ export async function deviceAction(storage, req){
       const renewPilot=!!(x.test && state.pending?.test && state.pending.device===x.device && state.pending.stage==="sent" && state.pending.expires-TTL<now-60000);
       if(state.pending&&!renewPilot)return {ok:false,reason:state.pending.device===x.device?"pending":"busy"};
       state.lastMail=state.lastMail.filter(t=>t>now-3600000);
-      if(state.lastMail.length>=2)return {ok:false,reason:"rate_limited"};
+      if(state.lastMail.length>=2){
+        // Only the initial enrollment may wait for a separately authorized, human-sent Gmail message.
+        // Neither the request nor issuing the link activates the device.
+        if(!x.test&&!state.enabled&&state.testPassed){
+          state.pending={id:x.id,device:x.device,label:clean(x.label),details:x.details,test:false,expires:now+TTL,stage:"manual_waiting"};
+          await save();return {ok:true,manual:true};
+        }
+        return {ok:false,reason:"rate_limited"};
+      }
       state.lastMail.push(now);
-      state.pending={id:x.id,device:x.device,verifier:x.verifier,label:clean(x.label),test:!!x.test,expires:now+TTL,stage:"sending"};
+      state.pending={id:x.id,device:x.device,verifier:x.verifier,label:clean(x.label),details:x.details,test:!!x.test,expires:now+TTL,stage:"sending"};
       await save();return {ok:true,id:x.id};
     }
     if(x.action==="sent"||x.action==="failed"){
@@ -74,10 +104,10 @@ async function call(env,action,data={}){
   if(!r.ok)throw Error("Device guard unavailable");return r.json();
 }
 export async function allowedDevice(request,env){const token=cookie(request);return (await call(env,"gate",{device:token?await digest(token):null})).allowed===true}
-async function requestMail(env,device,deviceLabel,test=false){
+async function requestMail(env,device,deviceLabel,test=false,deviceDetails=null){
   const verifier=random(),id=random();
-  const result=await call(env,"start",{device,id,verifier,label:deviceLabel,test});
-  if(!result.ok||result.already)return result;
+  const result=await call(env,"start",{device,id,verifier,label:deviceLabel,test,details:deviceDetails});
+  if(!result.ok||result.already||result.manual)return result;
   try{
     const redirect=SITE+"/device-approve";
     const otp=await fetch(UPSTREAM+"/auth/v1/otp?redirect_to="+encodeURIComponent(redirect),{method:"POST",headers,body:JSON.stringify({email:OWNER,create_user:false,code_challenge:await challenge(verifier),code_challenge_method:"s256"})});
@@ -114,7 +144,32 @@ export async function handleDevice(request,env,sessionAllowed){
     const r=await requestMail(env,await digest("pilot:"+key),"בדיקת מערכת — לא מכשיר אמיתי",true);
     return json(r,r.ok?200:409);
   }
+  if(path==="/device/first-mail"){
+    const key=request.headers.get("x-device-test-key");
+    if(!key||await digest(key)!==TEST_HASH)return json({error:"not allowed"},403);
+    if(request.method==="GET")return json(await call(env,"manual-status"));
+    const token=random(),r=await call(env,"manual-issue",{tokenHash:await digest(token)});
+    return json(r.ok?{...r,link:SITE+"/device-approve?manual="+token}:r,r.ok?200:409);
+  }
   if(path==="/device-approve"){
+    const manual=request.method==="GET"?url.searchParams.get("manual"):null;
+    if(request.method==="GET"&&manual!==null){
+      if(!goodHash(manual))return pageResult(false,"קישור האישור אינו תקף.");
+      const info=await call(env,"manual-info",{tokenHash:await digest(manual)});
+      if(!info.ok)return pageResult(false,"קישור האישור אינו תקף או שכבר נוצל.");
+      const d=info.details||{};
+      const time=new Intl.DateTimeFormat("he-IL",{timeZone:"Asia/Jerusalem",dateStyle:"short",timeStyle:"short"}).format(new Date(info.expires-TTL));
+      return html("<h1>אישור המכשיר הראשון</h1><p>מכשיר: "+clean(d.label)+"<br>אזור משוער: "+clean(d.location||"לא זמין")+"<br>רשת: "+clean(d.network||"לא זמין")+"<br>זמן: "+clean(time)+"</p><p>אישור יפעיל את הגנת המכשירים. מכשירים אחרים יזדקקו לאישור נפרד.</p><form method='post' action='/device-approve'><input type='hidden' name='manual' value='"+manual+"'><input type='hidden' name='id' value='"+info.id+"'><button name='decision' value='approve'>אשר</button><button name='decision' value='reject'>דחה</button></form>");
+    }
+    if(request.method==="POST"){
+      const form=await request.clone().formData(),token=form.get("manual");
+      if(token!==null){
+        const decision=form.get("decision"),id=form.get("id");
+        if(!goodHash(token)||!goodHash(id)||!["approve","reject"].includes(decision))return pageResult(false,"בקשה לא תקינה.");
+        const done=await call(env,"manual-finish",{id,tokenHash:await digest(token),approve:decision==="approve"});
+        return done.ok?pageResult(true,done.approved?"המכשיר אושר והגנת המכשירים פעילה.":"הבקשה נדחתה. לא ניתנה גישה."):pageResult(false,"קישור האישור פג או כבר נוצל.");
+      }
+    }
     const info=await call(env,"info");
     if(!info.ok)return pageResult(false,"אין בקשת אישור פעילה. יש להתחיל בקשה חדשה מהמכשיר.");
     if(request.method==="GET"){
@@ -140,7 +195,7 @@ export async function handleDevice(request,env,sessionAllowed){
   const device=await digest(token);
   if(path==="/device/status"&&request.method==="GET")return json(await call(env,"status",{device}),200,newCookie);
   if(path==="/device/start"&&request.method==="POST"){
-    const r=await requestMail(env,device,label(request));
+    const r=await requestMail(env,device,label(request),false,details(request));
     return json(r,r.ok?200:409,newCookie);
   }
   if(path==="/device/revoke"&&request.method==="POST"){

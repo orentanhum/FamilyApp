@@ -46,3 +46,20 @@ assert.equal(validDevicePostOrigin(originRequest("/device-approve","https://evil
 assert.equal(validDevicePostOrigin(originRequest("/device/revoke","null")),false);
 assert.equal(validDevicePostOrigin(originRequest("/device/start","https://familyapp-v2.orentanhum.workers.dev")),true);
 console.log("Mobile mail origin restrictions passed");
+
+map.clear();
+map.set("device_approval_v1",{trusted:{},pending:null,enabled:false,testPassed:true,lastMail:[Date.now()-60000,Date.now()-30000]});
+assert.equal((await call("start",{id,verifier,device,label:"iPhone",details:{label:"iPhone"},test:false})).manual,true);
+assert.equal((await call("gate",{device:other})).allowed,true);
+assert.equal((await call("manual-status")).ok,true);
+const tokenHash="f".repeat(64);
+assert.equal((await call("manual-issue",{tokenHash})).ok,true);
+assert.equal((await call("manual-issue",{tokenHash})).ok,false);
+assert.equal((await call("manual-finish",{id,tokenHash:other,approve:true})).ok,false);
+assert.equal((await call("manual-info",{tokenHash})).ok,true);
+assert.equal((await call("manual-finish",{id,tokenHash,approve:true})).ok,true);
+assert.equal((await call("manual-finish",{id,tokenHash,approve:true})).ok,false);
+assert.equal((await call("gate",{device})).allowed,true);
+assert.equal((await call("gate",{device:other})).allowed,false);
+assert.equal((await call("manual-issue",{tokenHash})).ok,false);
+console.log("One-time first-device Gmail approval tests passed");

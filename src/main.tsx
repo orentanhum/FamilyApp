@@ -358,7 +358,7 @@ function App() {
   }
   async function enrollDevice() {
     setDeviceBusy(true); setDeviceMessage("");
-    try { await deviceRequest("start","POST"); setDeviceMessage("בקשת אישור נשלחה למייל של אורן."); await checkDevice(); }
+    try { const result=await deviceRequest("start","POST"); setDeviceMessage(result.manual ? "בקשת מכשיר נרשמה. ממתין למשלוח אישור חד־פעמי ב־Gmail." : "בקשת אישור נשלחה למייל של אורן."); await checkDevice(); }
     catch(e:any){setDeviceMessage(e.message);}
     finally{setDeviceBusy(false);}
   }
