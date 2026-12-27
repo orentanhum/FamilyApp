@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {deviceAction} from "../worker/device-approval.js";
+import {deviceAction,validDevicePostOrigin} from "../worker/device-approval.js";
 const map=new Map();
 const storage={transaction:async f=>f({get:async k=>map.get(k),put:async(k,v)=>map.set(k,structuredClone(v))})};
 const call=async(action,data={})=>(await (await deviceAction(storage,new Request("https://internal/device-action",{method:"POST",body:JSON.stringify({action,...data})}))).json());
@@ -37,3 +37,12 @@ assert.equal((await call("finish",{id,approve:true})).ok,false);
 assert.equal((await call("sent",{id:newId})).ok,true);
 assert.equal((await call("finish",{id:newId,approve:true})).ok,true);
 console.log("Pilot renewal tests passed");
+
+const originRequest=(path,origin,site)=>new Request("https://familyapp-v2.orentanhum.workers.dev"+path,{method:"POST",headers:{origin,...(site?{"sec-fetch-site":site}:{})}});
+assert.equal(validDevicePostOrigin(originRequest("/device-approve","null","same-origin")),true);
+assert.equal(validDevicePostOrigin(originRequest("/device-approve","null")),true);
+assert.equal(validDevicePostOrigin(originRequest("/device-approve","null","cross-site")),false);
+assert.equal(validDevicePostOrigin(originRequest("/device-approve","https://evil.example")),false);
+assert.equal(validDevicePostOrigin(originRequest("/device/revoke","null")),false);
+assert.equal(validDevicePostOrigin(originRequest("/device/start","https://familyapp-v2.orentanhum.workers.dev")),true);
+console.log("Mobile mail origin restrictions passed");

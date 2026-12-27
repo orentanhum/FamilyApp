@@ -92,11 +92,21 @@ async function verifiedOwner(request){
   const r=await fetch(UPSTREAM+"/auth/v1/user",{headers:{apikey:KEY,authorization}});
   return r.ok&&(await r.json()).email?.toLowerCase()===OWNER;
 }
+// A no-referrer HTML form can have an opaque (null) Origin, notably in mobile mail browsers.
+ // Only the email callback may accept that value; the one-time PKCE code and pending request ID
+ // remain mandatory and are verified upstream before any approval succeeds.
+export function validDevicePostOrigin(request){
+  const u=new URL(request.url),origin=request.headers.get("origin");
+  if(!origin||origin===u.origin)return true;
+  if(u.pathname!=="/device-approve"||origin!=="null")return false;
+  const site=request.headers.get("sec-fetch-site");
+  return !site||site==="same-origin"||site==="none";
+}
 export async function handleDevice(request,env,sessionAllowed){
   const url=new URL(request.url),path=url.pathname;
   if(path!=="/device-approve"&&!path.startsWith("/device/"))return null;
   if(request.method!=="GET"&&request.method!=="POST")return json({error:"method"},405);
-  if(request.method==="POST"&&request.headers.get("origin")&&request.headers.get("origin")!==url.origin)return json({error:"origin"},403);
+  if(request.method==="POST"&&!validDevicePostOrigin(request))return path==="/device-approve"?pageResult(false,"הדפדפן חסם את מקור האישור. יש לחזור למסך האישור ולפתוח אותו בדפדפן הרגיל."):json({error:"origin"},403);
   if(path==="/device/test"){
     const key=request.headers.get("x-device-test-key");
     if(!key||await digest(key)!==TEST_HASH)return json({error:"not allowed"},403);
