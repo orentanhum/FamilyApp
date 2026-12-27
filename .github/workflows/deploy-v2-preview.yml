@@ -57,3 +57,5 @@ jobs:
 # Release separate annual income and bridge timing.
 
 # Release Money Finder with protected savings tracking and regression tests.
+
+# Release validated dark-mode compatibility refinement.
