@@ -25,20 +25,33 @@ export function allowedRoute(path,method,grant) {
 export class LoginGuard {
   constructor(state) {this.storage=state.storage;}
   async fetch(req) {
-    const {ip,action}=await req.json();
+    const {ip,action,session}=await req.json();
     const now=Date.now(),day=dayKey(now),minute=Math.floor(now/60000);
     const allowed=await this.storage.transaction(async tx=>{
+      const validSession=typeof session==="string" && /^[a-f0-9-]{36}$/i.test(session);
+      if(["check","refresh","logout"].includes(action)){
+        if(!validSession)return false;
+        const sessionKey="session:"+session;
+        const expiry=await tx.get(sessionKey);
+        if(action==="logout"){await tx.delete([sessionKey]);return true;}
+        if(!expiry||expiry<now)return false;
+        if(action==="refresh")await tx.put(sessionKey,now+30*86400000);
+        return true;
+      }
       const key="daily";
       let daily=await tx.get(key);
       if(!daily || daily.day!==day) {
         daily={day,success:0};
         // Remove yesterday's IP counters as part of the rollover.
         const old=await tx.list({prefix:"ip:"});
-        if(old.size) await tx.delete([...old.keys()]);
+        const keys=[...old.keys()];
+        for(let i=0;i<keys.length;i+=100)await tx.delete(keys.slice(i,i+100));
         await tx.put(key,daily);
       }
       if(daily.success>=30)return false;
       if(action==="success"){
+        if(!validSession)return false;
+        await tx.put("session:"+session,now+30*86400000);
         daily.success++;
         await tx.put(key,daily);
         return true;
@@ -55,10 +68,17 @@ export class LoginGuard {
     return Response.json({allowed});
   }
 }
-async function guard(env,action,ip) {
+async function guard(env,action,ip,session) {
   const stub=env.LOGIN_GUARD.get(env.LOGIN_GUARD.idFromName("family-login-global"));
-  const r=await stub.fetch("https://guard.internal/check",{method:"POST",body:JSON.stringify({action,ip})});
+  const r=await stub.fetch("https://guard.internal/check",{method:"POST",body:JSON.stringify({action,ip,session})});
   return r.ok && (await r.json()).allowed===true;
+}
+function sessionId(token){
+  try{
+    const p=String(token||"").replace(/^Bearer /i,"").split(".")[1];
+    const session=JSON.parse(atob(p.replace(/-/g,"+").replace(/_/g,"/"))).session_id;
+    return typeof session==="string"&&/^[a-f0-9-]{36}$/i.test(session)?session:null;
+  }catch{return null;}
 }
 async function hash(s){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,"0")).join("");}
 export default {
@@ -75,7 +95,11 @@ export default {
     if(!env.FAMILY_GATEWAY_SECRET)return reply("Security gateway unavailable",503);
     const ip=request.headers.get("CF-Connecting-IP");
     const login=url.pathname==="/auth/v1/token" && grant==="password";
+    const refresh=url.pathname==="/auth/v1/token"&&grant==="refresh_token";
+    const logout=url.pathname==="/auth/v1/logout";
     try {
+      const session=sessionId(request.headers.get("authorization"));
+      if(!login&&!refresh&&!await guard(env,"check",null,session))return reply("Please sign in again",401);
       if(login){
         if(!ip)return reply("Client address unavailable");
         if(Number(request.headers.get("content-length"))>16384)return reply("Request too large",413);
@@ -91,10 +115,15 @@ export default {
       }
       const target=new URL(url.pathname+url.search,UPSTREAM);
       const upstream=await fetch(target,{method:request.method,headers,body,redirect:"manual"});
-      if(login&&upstream.ok&&!await guard(env,"success")){
-        await upstream.body?.cancel();
-        return reply("Daily login limit reached. Try tomorrow.",429);
+      if((login||refresh)&&upstream.ok){
+        const token=(await upstream.clone().json()).access_token;
+        const approved=await guard(env,login?"success":"refresh",null,sessionId(token));
+        if(!approved){
+          await upstream.body?.cancel();
+          return reply(login?"Daily login limit reached. Try tomorrow.":"Please sign in again",login?429:401);
+        }
       }
+      if(logout&&upstream.ok)await guard(env,"logout",null,session);
       return secure(upstream);
     } catch {return reply("Security gateway unavailable",503);}
   }
