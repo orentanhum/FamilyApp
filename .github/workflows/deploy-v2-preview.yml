@@ -21,6 +21,9 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund
       - run: npm run build
+      - run: node --experimental-strip-types scripts/verify-money-finder.mjs
+      - run: node --experimental-strip-types scripts/verify-budget.mjs
+      - run: node --experimental-strip-types scripts/verify-annual-analysis.mjs
       - name: Generate synthetic bank fixture
         run: |
           node --input-type=commonjs -e 'const x=require("xlsx");const w=x.utils.book_new();const rows=[["חודש החיוב: 02/10/2026"],["תאריך עסקה","שם העסק","סכום חיוב"],...Array.from({length:224},(_,i)=>["01/10/2026","Test merchant "+i,10+i])];x.utils.book_append_sheet(w,x.utils.aoa_to_sheet(rows),"Test");x.writeFile(w,"/tmp/fibi-test.xls")'
@@ -52,3 +55,5 @@ jobs:
 # Release monthly installment target reconciliation.
 
 # Release separate annual income and bridge timing.
+
+# Release Money Finder with protected savings tracking and regression tests.
