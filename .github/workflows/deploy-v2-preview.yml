@@ -66,3 +66,5 @@ jobs:
 # Release Money Finder with protected savings tracking and regression tests.
 
 # Release validated dark-mode compatibility refinement.
+
+# Automatically request email approval for newly signed-in untrusted devices.
