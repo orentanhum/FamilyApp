@@ -74,3 +74,5 @@ jobs:
 # Release secure mobile mail approval form origin handling.
 
 # Release one-time, owner-authorized Gmail fallback for first-device enrollment.
+
+# Release authenticated persistent device recovery for previously approved browsers.
