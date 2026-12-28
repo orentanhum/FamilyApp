@@ -4,6 +4,7 @@ const KEY="sb_publishable_RUlAs-mvvYJCrTLmSvMsKw_6NrbsOzg";
 const SITE="https://familyapp-v2.orentanhum.workers.dev";
 const TEST_HASH="cb0b60dc8456c8b2e306a2e34e1f492b55b4965d62f04dae0465e6e0ca8d38fa";
 const COOKIE="__Host-family_device";
+const RECOVERY_HEADER="x-family-device-recovery";
 const TTL=15*60*1000;
 const headers={apikey:KEY,"Content-Type":"application/json"};
 const hex=bytes=>Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,"0")).join("");
@@ -12,6 +13,12 @@ const random=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const challenge=async verifier=>b64(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
 const goodHash=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
+// An independent browser-held recovery credential derives a stable cookie; the gateway secret never leaves the server.
+export async function recoveryCookie(key,secret){
+  if(!goodHash(key)||!secret)return null;
+  const hmac=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  return hex(await crypto.subtle.sign("HMAC",hmac,new TextEncoder().encode("family-device-recovery-v1:"+key)));
+}
 const clean=s=>String(s||"").slice(0,80).replace(/[<>&"'\x00-\x1f]/g,"");
 function label(r){const u=r.headers.get("user-agent")||"";const os=/iPhone/.test(u)?"iPhone":/iPad/.test(u)?"iPad":/Android/.test(u)?"Android":/Windows/.test(u)?"Windows":/Macintosh/.test(u)?"Mac":/Linux/.test(u)?"Linux":"מכשיר אחר";const browser=/Edg\//.test(u)?"Edge":/Firefox\//.test(u)?"Firefox":/CriOS|Chrome\//.test(u)?"Chrome":/Safari\//.test(u)?"Safari":"דפדפן";return os+" · "+browser}
 function details(r){const ip=r.headers.get("CF-Connecting-IP")||"";return {label:label(r),location:clean([r.cf?.city,r.cf?.region,r.cf?.country].filter(Boolean).join(", ")),network:clean(ip.includes(":")?ip.split(":").slice(0,3).join(":")+":…":ip.replace(/\.[0-9]+$/,".xxx"))};}
@@ -22,10 +29,28 @@ export async function deviceAction(storage, req){
   return Response.json(await storage.transaction(async tx=>{
     const state=await tx.get("device_approval_v1")||{trusted:{},pending:null,enabled:false,testPassed:false,lastMail:[]};
     if(state.pending&&state.pending.expires<=now)state.pending=null;
-    const trusted=goodHash(x.device)&&!!state.trusted[x.device];
+    const resolve=id=>goodHash(id)?(state.trusted[id]?id:Object.keys(state.trusted).find(k=>state.trusted[k].recovery===id)):null;
+    const canonical=resolve(x.device);
+    const trusted=!!canonical;
+    const matchesPending=id=>goodHash(id)&&!!state.pending&&(state.pending.device===id||state.pending.recovery===id);
     const save=()=>tx.put("device_approval_v1",state);
+    // Only called after verifying the owner and session. Existing approved cookies can register a recovery alias.
+    if(x.action==="identify"){
+      const existing=resolve(x.device),recovered=resolve(x.recovery);
+      if(existing){
+        if(goodHash(x.recovery)&&!recovered&&!matchesPending(x.recovery)&&x.recovery!==existing){state.trusted[existing].recovery=x.recovery;await save();return {use:"recovery"};}
+        return {use:recovered===existing?"recovery":"cookie"};
+      }
+      if(recovered)return {use:"recovery"};
+      if(matchesPending(x.device)){
+        if(goodHash(x.recovery)&&!matchesPending(x.recovery)){state.pending.recovery=x.recovery;await save();return {use:"recovery"};}
+        return {use:matchesPending(x.recovery)?"recovery":"cookie"};
+      }
+      if(matchesPending(x.recovery))return {use:"recovery"};
+      return {use:goodHash(x.recovery)?"recovery":"cookie"};
+    }
     if(x.action==="gate")return {allowed:!state.enabled||trusted};
-    if(x.action==="status")return {trusted:!!trusted,enforcing:state.enabled,testPassed:state.testPassed,pending:!!state.pending&&state.pending.device===x.device,otherPending:!!state.pending&&state.pending.device!==x.device,devices:trusted?Object.entries(state.trusted).map(([id,v])=>({id,label:v.label,approvedAt:v.approvedAt,current:id===x.device})):[]};
+    if(x.action==="status")return {trusted:!!trusted,enforcing:state.enabled,testPassed:state.testPassed,pending:matchesPending(x.device),otherPending:!!state.pending&&!matchesPending(x.device),devices:trusted?Object.entries(state.trusted).map(([id,v])=>({id,label:v.label,approvedAt:v.approvedAt,current:id===canonical})):[]};
     if(x.action==="test-status")return {testPassed:state.testPassed,pending:state.pending?.test===true,enforcing:state.enabled};
     if(x.action==="manual-status"){
       const p=state.pending;
@@ -45,7 +70,7 @@ export async function deviceAction(storage, req){
     if(x.action==="manual-finish"){
       const p=state.pending;
       if(!state.testPassed||state.enabled||p?.stage!=="manual_sent"||p.id!==x.id||!goodHash(x.tokenHash)||p.manualHash!==x.tokenHash)return {ok:false};
-      if(x.approve){state.trusted[p.device]={label:p.label,approvedAt:now};state.enabled=true;}
+      if(x.approve){state.trusted[p.device]={label:p.label,approvedAt:now,...(p.recovery?{recovery:p.recovery}:{})};state.enabled=true;}
       state.pending=null;await save();return {ok:true,approved:!!x.approve};
     }
     if(x.action==="info"){
@@ -57,8 +82,8 @@ export async function deviceAction(storage, req){
       if(x.test&&state.testPassed)return {ok:false,reason:"test_already_passed"};
       if(!x.test&&!state.testPassed)return {ok:false,reason:"test_required"};
       if(trusted)return {ok:true,already:true};
-      const renewPilot=!!(x.test && state.pending?.test && state.pending.device===x.device && state.pending.stage==="sent" && state.pending.expires-TTL<now-60000);
-      if(state.pending&&!renewPilot)return {ok:false,reason:state.pending.device===x.device?"pending":"busy"};
+      const renewPilot=!!(x.test && state.pending?.test && matchesPending(x.device) && state.pending.stage==="sent" && state.pending.expires-TTL<now-60000);
+      if(state.pending&&!renewPilot)return {ok:false,reason:matchesPending(x.device)?"pending":"busy"};
       state.lastMail=state.lastMail.filter(t=>t>now-3600000);
       if(state.lastMail.length>=2){
         // Only the initial enrollment may wait for a separately authorized, human-sent Gmail message.
@@ -87,12 +112,12 @@ export async function deviceAction(storage, req){
       const p=state.pending;
       if(x.approve){
         if(p.test)state.testPassed=true;
-        else if(state.testPassed){state.trusted[p.device]={label:p.label,approvedAt:now};state.enabled=true;}
+        else if(state.testPassed){state.trusted[p.device]={label:p.label,approvedAt:now,...(p.recovery?{recovery:p.recovery}:{})};state.enabled=true;}
       }
       state.pending=null;await save();return {ok:true,test:p.test,approved:!!x.approve};
     }
     if(x.action==="revoke"){
-      if(!trusted||!goodHash(x.target)||x.target===x.device||!state.trusted[x.target])return {ok:false};
+      if(!trusted||!goodHash(x.target)||x.target===canonical||!state.trusted[x.target])return {ok:false};
       delete state.trusted[x.target];await save();return {ok:true};
     }
     return {ok:false};
@@ -190,9 +215,15 @@ export async function handleDevice(request,env,sessionAllowed){
     return pageResult(true,done.approved?(done.test?"בדיקת הדוא״ל עברה בהצלחה. לא נוספה הרשאת מכשיר.":"המכשיר אושר והגנת המכשירים פעילה."):"הבקשה נדחתה. לא ניתנה גישה.");
   }
   if(!await sessionAllowed()||!await verifiedOwner(request))return json({error:"Sign in again"},401);
-  let token=cookie(request),newCookie;
-  if(!token){token=random();newCookie=token;}
-  const device=await digest(token);
+  let token=cookie(request);
+  const backup=await recoveryCookie(request.headers.get(RECOVERY_HEADER),env.FAMILY_GATEWAY_SECRET);
+  if(backup){
+    const choice=await call(env,"identify",{device:token?await digest(token):null,recovery:await digest(backup)});
+    if(choice.use==="recovery")token=backup;
+  }
+  if(!token)token=random();
+  // Refresh the persistent HttpOnly cookie, including after a successful recovery.
+  const newCookie=token,device=await digest(token);
   if(path==="/device/status"&&request.method==="GET")return json(await call(env,"status",{device}),200,newCookie);
   if(path==="/device/start"&&request.method==="POST"){
     const r=await requestMail(env,device,label(request),false,details(request));

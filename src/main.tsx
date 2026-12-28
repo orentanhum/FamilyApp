@@ -331,12 +331,26 @@ function App() {
     );
     return () => s.subscription.unsubscribe();
   }, []);
+  // Persist a high-entropy recovery credential independently of the HttpOnly device cookie.
+  // This is never an authorization by itself: the gateway verifies the owner and session first.
+  function deviceRecoveryKey(): string | null {
+    try {
+      const name = "family-device-recovery-v1";
+      let key = localStorage.getItem(name);
+      if (!key || !/^[a-f0-9]{64}$/.test(key)) {
+        key = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, "0")).join("");
+        localStorage.setItem(name, key);
+      }
+      return key;
+    } catch { return null; }
+  }
   async function deviceRequest(path: string, method = "GET", body?: any) {
     const {data} = await supabase.auth.getSession();
     if (!data.session) throw new Error("יש להתחבר מחדש");
+    const recovery = deviceRecoveryKey();
     const r = await fetch("/device/" + path, {
       method, credentials: "same-origin",
-      headers: {Authorization: "Bearer " + data.session.access_token, "Content-Type": "application/json"},
+      headers: {Authorization: "Bearer " + data.session.access_token, "Content-Type": "application/json", ...(recovery ? {"X-Family-Device-Recovery": recovery} : {})},
       ...(body ? {body: JSON.stringify(body)} : {})
     });
     const result = await r.json();
@@ -358,7 +372,7 @@ function App() {
   }
   async function enrollDevice() {
     setDeviceBusy(true); setDeviceMessage("");
-    try { const result=await deviceRequest("start","POST"); setDeviceMessage(result.manual ? "בקשת מכשיר נרשמה. ממתין למשלוח אישור חד־פעמי ב־Gmail." : "בקשת אישור נשלחה למייל של אורן."); await checkDevice(); }
+    try { const result=await deviceRequest("start","POST"); setDeviceMessage(result.already ? "המכשיר כבר מאושר — אין צורך באישור נוסף." : result.manual ? "בקשת מכשיר נרשמה. ממתין למשלוח אישור חד־פעמי ב־Gmail." : "בקשת אישור נשלחה למייל של אורן."); await checkDevice(); }
     catch(e:any){setDeviceMessage(e.message);}
     finally{setDeviceBusy(false);}
   }

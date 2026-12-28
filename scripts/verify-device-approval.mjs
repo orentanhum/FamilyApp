@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {deviceAction,validDevicePostOrigin} from "../worker/device-approval.js";
+import {deviceAction,validDevicePostOrigin,handleDevice,allowedDevice,recoveryCookie} from "../worker/device-approval.js";
 const map=new Map();
 const storage={transaction:async f=>f({get:async k=>map.get(k),put:async(k,v)=>map.set(k,structuredClone(v))})};
 const call=async(action,data={})=>(await (await deviceAction(storage,new Request("https://internal/device-action",{method:"POST",body:JSON.stringify({action,...data})}))).json());
@@ -63,3 +63,54 @@ assert.equal((await call("gate",{device})).allowed,true);
 assert.equal((await call("gate",{device:other})).allowed,false);
 assert.equal((await call("manual-issue",{tokenHash})).ok,false);
 console.log("One-time first-device Gmail approval tests passed");
+
+/* A known browser stays approved after its cookie disappears, without trusting its name or IP. */
+map.clear();
+const originalToken="1".repeat(64), backup="2".repeat(64), unknown="3".repeat(64);
+const secret="test-gateway-secret";
+const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v))),b=>b.toString(16).padStart(2,"0")).join("");
+const originalHash=await hash(originalToken);
+map.set("device_approval_v1",{trusted:{[originalHash]:{label:"iPhone · Safari",approvedAt:1},[other]:{label:"Windows",approvedAt:2}},pending:null,enabled:true,testPassed:true,lastMail:[]});
+const env={FAMILY_GATEWAY_SECRET:secret,LOGIN_GUARD:{idFromName:x=>x,get:()=>({fetch:(url,options)=>deviceAction(storage,new Request(url,options))})}};
+const realFetch=globalThis.fetch;
+globalThis.fetch=async (url,options)=>{
+  assert.equal(url,"https://ldecymfuiyrsovorqhtj.supabase.co/auth/v1/user");
+  return Response.json({email:"orentanhum@gmail.com"});
+};
+const statusRequest=(key,token)=>new Request("https://familyapp-v2.orentanhum.workers.dev/device/status",{headers:{authorization:"Bearer mock",...(key?{"x-family-device-recovery":key}:{}),...(token?{cookie:"__Host-family_device="+token}:{})}});
+const status=async(key,token,valid=true)=>handleDevice(statusRequest(key,token),env,async()=>valid);
+const first=await status(backup,originalToken);
+assert.equal((await first.json()).trusted,true);
+const cookieValue=first.headers.get("set-cookie").match(/__Host-family_device=([a-f0-9]{64})/)[1];
+assert.equal(cookieValue,await recoveryCookie(backup,secret));
+assert.notEqual(cookieValue,backup);
+assert.match(first.headers.get("set-cookie"),/HttpOnly; SameSite=Strict; Max-Age=31536000/);
+const restored=await status(backup,null);
+const restoredBody=await restored.json();
+assert.equal(restoredBody.trusted,true);
+assert.equal(restoredBody.devices.length,2);
+assert.equal(restoredBody.devices.find(d=>d.current).id,originalHash);
+assert.equal(restored.headers.get("set-cookie").match(/__Host-family_device=([a-f0-9]{64})/)[1],cookieValue);
+assert.equal(await allowedDevice(statusRequest(null,cookieValue),env),true);
+assert.equal((await (await status(unknown,null)).json()).trusted,false);
+assert.equal((await (await status(null,null)).json()).trusted,false);
+assert.equal((await status(backup,null,false)).status,401);
+assert.equal((await call("revoke",{device:other,target:originalHash})).ok,true);
+assert.equal((await (await status(backup,null)).json()).trusted,false);
+assert.equal(await allowedDevice(statusRequest(null,cookieValue),env),false);
+assert.equal(await recoveryCookie("invalid",secret),null);
+assert.notEqual(await recoveryCookie(backup,"different"),cookieValue);
+globalThis.fetch=realFetch;
+console.log("Device recovery tests passed: legacy approval migration, missing cookie, unknown device, session verification, revocation");
+
+// A previously pending legacy device survives a cookie loss after the backup is attached.
+map.clear();
+map.set("device_approval_v1",{trusted:{},pending:{id,device:originalHash,verifier,label:"iPhone",test:false,expires:Date.now()+60000,stage:"sent"},enabled:true,testPassed:true,lastMail:[]});
+const alias=await hash(cookieValue);
+assert.equal((await call("identify",{device:originalHash,recovery:alias})).use,"recovery");
+assert.equal((await call("status",{device:alias})).pending,true);
+assert.equal((await call("start",{device:alias,id:newId,verifier,label:"iPhone",test:false})).reason,"pending");
+assert.equal((await call("finish",{id,approve:true})).ok,true);
+assert.equal((await call("gate",{device:alias})).allowed,true);
+assert.equal((await call("start",{device:alias,id:newId,verifier,label:"iPhone",test:false})).already,true);
+console.log("Pending device recovery and duplicate request tests passed");

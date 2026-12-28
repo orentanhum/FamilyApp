@@ -16,6 +16,8 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund
       - run: npm run build
+      - run: node scripts/verify-security.mjs
+      - run: node scripts/verify-device-approval.mjs
       - run: node --experimental-strip-types scripts/verify-money-finder.mjs
       - run: node --experimental-strip-types scripts/verify-budget.mjs
       - run: node --experimental-strip-types scripts/verify-annual-analysis.mjs
